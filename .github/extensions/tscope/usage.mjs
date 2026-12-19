@@ -51,14 +51,25 @@ export async function loadRecentUsage() {
     return {
         sessions: sessions.map((session) => {
             const models = Object.values(session.models);
+            const { input: missingInput, output: missingOutput } = session.incompleteTokens ?? {};
             return {
                 name: session.sessionName || `Session ${session.sessionId.slice(0, 8)}`,
                 repository: session.repository ?? null,
                 startedAt: session.startTime,
-                input: session.incompleteTokens?.input ? null : models.reduce((total, model) => total + model.inputTokens, 0),
-                output: session.incompleteTokens?.output ? null : models.reduce((total, model) => total + model.outputTokens, 0),
+                input: missingInput ? null : models.reduce((total, model) => total + model.inputTokens, 0),
+                output: missingOutput ? null : models.reduce((total, model) => total + model.outputTokens, 0),
                 aiCredits: reported(session.totalCost),
                 ...(session.partialCost ? { partial: true } : {}),
+                models: Object.entries(session.models).map(([name, tokens]) => ({
+                    name,
+                    input: missingInput ? null : tokens.inputTokens,
+                    output: missingOutput ? null : tokens.outputTokens,
+                    cacheRead: tokens.cacheReadTokens,
+                    cacheWrite: tokens.cacheWriteTokens,
+                    aiCredits: reported(session.modelCosts && Object.hasOwn(session.modelCosts, name)
+                        ? session.modelCosts[name] : undefined),
+                    partial: session.partialCost,
+                })),
             };
         }),
     };

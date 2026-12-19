@@ -55,7 +55,8 @@ after updating the checkout, start a new session.
 The canvas opens on **Current session**. It reads running token and AI-credit
 totals from Copilot without waiting for a shutdown record or requiring OTel.
 Select **Refresh** to update the displayed numbers. A partial credit amount is
-a reported subtotal, not the complete charge.
+a reported subtotal, not the complete charge. The canvas uses the HTML report's
+summary cards and charts for model usage and recent token totals.
 
 **Recent sessions** reads up to 20 sessions from the session host. From the
 checkout on that host, run `npm ci` and `npm run build` first. The canvas uses
@@ -64,8 +65,19 @@ off. It does not enable telemetry, modify source data, or report account-wide
 billing. Missing token totals are shown as unavailable, not zero. If the
 history sources cannot be read, the canvas shows an error instead of an empty list.
 
+Search by session name or repository, or use the **Repository** filter. These
+controls narrow the recent list, summary totals, and chart to matching sessions;
+they do not search beyond the loaded history. **Sort by** reorders session cards
+without changing the chart's chronological order. Select a **Tokens over time**
+bar to jump to its session card.
+
+Credit totals and per-model credits in recent session cards are displayed to the
+nearest tenth. Expand **Usage details** on a
+session card to see tokens, cache usage, and credits by model. Hover over a
+segment of a model's token bar to see the token type and exact count.
+
 After building, run `node --test .github/extensions/tscope/usage.test.mjs` to
-test the canvas's usage adapters.
+test the canvas's usage adapters, sorting, and filters.
 
 ## Test
 

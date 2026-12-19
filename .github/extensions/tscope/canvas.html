@@ -7,70 +7,193 @@
   <style>
     :root {
       color-scheme: light dark;
-      --surface: var(--background-color-default, light-dark(#fff, #0d1117));
-      --border: var(--border-color-default, light-dark(#d0d7de, #30363d));
-      --muted: var(--text-color-muted, light-dark(#57606a, #9198a1));
-      --focus: var(--color-focus-outline, light-dark(#0969da, #58a6ff));
-      --status-bar-color: var(--surface);
+      --base: light-dark(#f6f8fa, #0d1117);
+      --surface: light-dark(#fff, #161b22);
+      --raised: light-dark(#f6f8fa, #21262d);
+      --border: light-dark(#d0d7de, #30363d);
+      --text: light-dark(#1f2328, #e6edf3);
+      --muted: light-dark(#57606a, #b6c2cf);
+      --blue: light-dark(#0969da, #58a6ff);
+      --green: light-dark(#1a7f37, #3fb950);
+      --purple: light-dark(#8250df, #a371f7);
+      --amber: light-dark(#9a6700, #e3b341);
+      --focus: var(--color-focus-outline, var(--blue));
+      --status-bar-color: var(--base);
     }
 
+    :root[data-color-mode="light"] { color-scheme: light; }
+    :root[data-color-mode="dark"] { color-scheme: dark; }
+
+    *, *::before, *::after { box-sizing: border-box; }
+
     body {
-      margin: 0 auto;
-      max-width: 72ch;
-      padding: clamp(12px, 4vw, 24px);
-      background: var(--surface);
-      color: var(--text-color-default, light-dark(#1f2328, #e6edf3));
+      margin: 0;
+      background: var(--base);
+      color: var(--text);
       font: var(--text-body-medium, 14px) / var(--leading-body-medium, 20px) var(--font-sans, system-ui, sans-serif);
     }
 
-    header, .views {
+    .shell {
+      max-width: 1120px;
+      margin-inline: auto;
+      padding-inline: clamp(12px, 4vw, 32px);
+    }
+
+    header { border-bottom: 1px solid var(--border); }
+    .masthead, .views, h1 {
       display: flex;
       align-items: center;
       flex-wrap: wrap;
       gap: 8px;
     }
 
-    header { justify-content: space-between; }
-    h1 { font-size: var(--text-title-large, 24px); line-height: 1.25; margin: 0; }
-    h2 { font-size: var(--text-body-medium, 14px); margin: 20px 0 8px; }
-    .views { margin-top: 16px; }
+    .masthead { justify-content: space-between; padding-block: 14px; }
+    h1 { font-size: 24px; line-height: 1.25; margin: 0; }
+    h1 svg { background: #0969da; color: #fff; border-radius: 5px; padding: 5px; }
+    .views { margin-top: 18px; }
 
-    button {
-      background: transparent;
+    button, input, select {
+      background: var(--raised);
       border: 1px solid var(--border);
       border-radius: 6px;
       color: inherit;
       font: inherit;
-      padding: 6px 10px;
+      min-height: 36px;
+      padding: 6px 12px;
     }
 
-    button:hover:not(:disabled) { background: color-mix(in srgb, currentColor 7%, transparent); }
-    button[aria-pressed="true"] { border-color: var(--focus); font-weight: 600; }
-    button:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+    :is(button, input, select):hover:not(:disabled) { border-color: var(--muted); }
+    button[aria-pressed="true"] {
+      border-color: var(--blue);
+      background: color-mix(in srgb, var(--blue) 12%, var(--surface));
+    }
+    :is(button, input, select, summary):focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
     button:disabled { color: var(--muted); }
-    #status { color: var(--muted); min-height: 1.5em; }
+    .filters:not([hidden]) {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: end;
+      gap: 8px;
+      margin-top: 12px;
+    }
+    .filters label { flex: 1 1 140px; min-width: 0; color: var(--muted); }
+    .filters .search { flex-basis: 208px; }
+    .filters :is(input, select) { display: block; width: 100%; margin-top: 3px; color: var(--text); }
+    .filters input::placeholder { color: var(--muted); }
+    main { padding-bottom: 24px; }
+    #status { color: var(--muted); font-size: 12px; margin: 8px 0 16px; }
+    #usage { display: grid; gap: 16px; }
 
-    dl { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(9ch, 100%), 1fr)); gap: 12px; margin: 0; }
-    dt, .meta { color: var(--muted); font-size: var(--text-body-small, 12px); }
+    .panel, .summary > div {
+      min-width: 0;
+      padding: clamp(12px, 3vw, 20px);
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+    }
+
+    dl { margin: 0; }
+    .summary, .metrics {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(min(100%, 8.5rem), 1fr));
+      gap: 8px;
+    }
+    dt, .meta, .legend, .note { color: var(--muted); font-size: 12px; }
+    .summary dt, h2 { font-size: 12px; letter-spacing: .035em; text-transform: uppercase; }
+    h2 { margin: 0 0 12px; color: var(--muted); }
+    h3 { font-size: 16px; line-height: 1.3; margin: 0; overflow-wrap: anywhere; }
     dd { margin: 2px 0 0; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
-    #totals dd { font-size: var(--text-title-medium, 18px); font-weight: 600; }
+    .summary dd:not(.note) { font-size: 24px; font-weight: 700; line-height: 1.2; }
+    .summary .note { font-weight: 400; line-height: 1.4; }
+    .tokens { color: var(--blue); }
+    .credits { color: var(--green); }
+    .output { color: var(--purple); }
+    .cache-read { color: var(--green); }
+    .cache-write { color: var(--amber); }
+    .meta, .note { margin: 5px 0 0; overflow-wrap: anywhere; }
 
-    ul { padding: 0; margin: 0; list-style: none; }
-    li { border-top: 1px solid var(--border); padding: 10px 0; overflow-wrap: anywhere; }
-    li p { margin: 0 0 4px; }
-    li dl { margin-top: 6px; }
+    ul, ol { padding: 0; margin: 0; list-style: none; }
+    .sessions { display: grid; gap: 12px; }
+    .metrics { margin-top: 12px; }
+    .metrics dd { font-weight: 600; }
+    .models li + li { border-top: 1px solid var(--border); margin-top: 12px; padding-top: 12px; }
+    .models strong { overflow-wrap: anywhere; }
+    .legend { display: flex; flex-wrap: wrap; gap: 4px 14px; margin-bottom: 12px; }
+    .legend span::before {
+      content: "";
+      display: inline-block;
+      height: 8px;
+      width: 8px;
+      margin-right: 5px;
+      border-radius: 2px;
+      background: currentColor;
+    }
+    .track { display: flex; height: 10px; margin-top: 7px; background: var(--raised); border-radius: 3px; overflow: hidden; }
+    .track .tokens, .timeline span { background: var(--blue); }
+    .track .output { background: var(--purple); }
+    .track .cache-read { background: var(--green); }
+    .track .cache-write { background: var(--amber); }
+    .session-details { border-top: 1px solid var(--border); margin-top: 12px; }
+    .session-details summary { color: var(--blue); padding-block: 8px; cursor: pointer; }
+    .detail-body h4 { font-size: 12px; letter-spacing: .035em; text-transform: uppercase; margin: 14px 0 8px; color: var(--muted); }
+    .timeline { display: flex; gap: clamp(2px, 1vw, 8px); height: 96px; border-bottom: 1px solid var(--border); }
+    .timeline li { flex: 1; min-width: 0; }
+    .timeline button {
+      display: flex;
+      align-items: end;
+      width: 100%;
+      height: 100%;
+      min-height: 0;
+      padding: 0;
+      border: 0;
+      background: transparent;
+      cursor: pointer;
+    }
+    .timeline button:hover { background: var(--raised); }
+    .timeline button:focus-visible { outline-offset: -2px; }
+    .timeline span { width: 100%; min-height: 2px; border-radius: 3px 3px 0 0; }
+    .timeline .missing { background: var(--muted); opacity: .6; }
+    .sessions > li { scroll-margin-block-start: 12px; }
+    .sessions > li:focus { outline: 2px solid var(--focus); outline-offset: 2px; }
+    .empty { margin: 0; color: var(--muted); }
   </style>
   <script type="module" src="./canvas.mjs"></script>
 </head>
 <body>
-  <main>
-    <header>
-      <h1>Copilot usage</h1>
+  <header>
+    <div class="shell masthead">
+      <h1>
+        <svg aria-hidden="true" width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <circle cx="10.5" cy="10.5" r="6.5"></circle>
+          <path d="m15.5 15.5 5 5"></path>
+        </svg>
+        tscope
+      </h1>
       <button type="button" id="refresh">Refresh</button>
-    </header>
+    </div>
+  </header>
+  <main class="shell">
     <div class="views" role="group" aria-label="Usage view">
       <button type="button" id="current" aria-pressed="true">Current session</button>
       <button type="button" id="recent" aria-pressed="false">Recent sessions</button>
+    </div>
+    <div class="filters" id="recent-controls" role="group" aria-label="Filter and sort recent sessions" hidden>
+      <label class="search">Search
+        <input type="search" id="session-search" placeholder="Session name or repository">
+      </label>
+      <label>Repository
+        <select id="session-repository">
+          <option value="">All repositories</option>
+        </select>
+      </label>
+      <label>Sort by
+        <select id="session-sort">
+          <option value="date">Newest first</option>
+          <option value="tokens">Most tokens</option>
+          <option value="credits">Most AI credits</option>
+        </select>
+      </label>
+      <button type="button" id="clear-filters" disabled>Clear filters</button>
     </div>
     <p role="status" id="status">Loading current usage...</p>
     <div id="usage"></div>

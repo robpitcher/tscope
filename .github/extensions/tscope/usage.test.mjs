@@ -3,6 +3,7 @@ import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
+import { filterRecentSessions, repositoryKey, sortRecentSessions } from "./recent-sessions.mjs";
 import { currentUsage, loadRecentUsage } from "./usage.mjs";
 
 test("current usage sums across models and preserves partial and unavailable credits", () => {
@@ -29,6 +30,35 @@ test("unreported current usage never appears as zero credits", () => {
     assert.throws(() => currentUsage({}), /did not provide running usage metrics/);
 });
 
+test("recent search and repository filters combine without changing newest-first order", () => {
+    const sessions = [
+        { name: "Fix lint", repository: "Example/App" },
+        { name: "Fix lint in docs", repository: "example/docs" },
+        { name: "Add a feature", repository: "example/app" },
+        { name: "Fix lint locally", repository: null },
+        { name: "Fix lint tests", repository: "example/app" },
+    ];
+    const find = (query, repository = "") => filterRecentSessions(sessions, { query, repository });
+    assert.deepEqual(find("  FIX lint ", repositoryKey("example/app")), [sessions[0], sessions[4]]);
+    assert.deepEqual(find("EXAMPLE/APP"), [sessions[0], sessions[2], sessions[4]]);
+    assert.deepEqual(find("fix", repositoryKey(null)), [sessions[3]]);
+    assert.deepEqual(find("missing"), []);
+});
+
+test("recent metric sorts keep tied sessions newest first and unavailable totals below zero", () => {
+    const sessions = [
+        { input: 9, output: null, aiCredits: null },
+        { input: 0, output: 0, aiCredits: 0 },
+        { input: 3, output: 2, aiCredits: 2, partial: true },
+        { input: 1, output: 4, aiCredits: 5 },
+        { input: 2, output: 2, aiCredits: 2 },
+    ];
+    const expected = sessions.slice();
+    assert.deepEqual(sortRecentSessions(sessions, "tokens"), [sessions[2], sessions[3], sessions[4], sessions[1], sessions[0]]);
+    assert.deepEqual(sortRecentSessions(sessions, "credits"), [sessions[3], sessions[2], sessions[4], sessions[1], sessions[0]]);
+    assert.deepEqual(sortRecentSessions(sessions, "date"), expected);
+});
+
 test("recent usage reads the latest 20 sessions without sending local paths", async (t) => {
     const home = await mkdtemp(join(tmpdir(), "tscope-canvas-test-"));
     const previousHome = { HOME: process.env.HOME, USERPROFILE: process.env.USERPROFILE };
@@ -49,7 +79,8 @@ test("recent usage reads the latest 20 sessions without sending local paths", as
             { type: "session.shutdown", timestamp, data: {
                 modelMetrics: { first: { usage: index === 19
                     ? { inputTokens: index }
-                    : { inputTokens: index, outputTokens: index === 18 ? 0 : 100 } } },
+                    : { inputTokens: index, outputTokens: index === 18 ? 0 : 100,
+                        cacheReadTokens: 5, cacheWriteTokens: 2 } } },
                 ...(index === 20 ? { totalNanoAiu: 0 } : {}),
                 ...(index === 18 ? { totalNanoAiu: 500_000_000 } : {}),
             } },
@@ -69,9 +100,11 @@ test("recent usage reads the latest 20 sessions without sending local paths", as
     assert.deepEqual(sessions[0], {
         name: "Example 20", repository: "example/repo", startedAt: "2026-01-01T00:00:20.000Z",
         input: 20, output: 100, aiCredits: 0,
+        models: [{ name: "first", input: 20, output: 100, cacheRead: 5, cacheWrite: 2, aiCredits: null, partial: undefined }],
     });
     assert.equal(sessions[1].aiCredits, null);
     assert.equal(sessions[1].output, null);
+    assert.equal(sessions[1].models[0].output, null);
     assert.equal(sessions[2].output, 0);
     assert.equal(sessions[2].aiCredits, 0.5);
     assert.equal(sessions[2].partial, true);
@@ -95,6 +128,7 @@ test("recent usage reads the latest 20 sessions without sending local paths", as
     const zero = merged.find(({ name }) => name === "Session zero-ote");
     assert.equal(zero.aiCredits, 0);
     assert.equal(zero.output, 0);
+    assert.equal(zero.models[0].aiCredits, 0);
     const partial = merged.find(({ name }) => name === "Session partial-");
     assert.equal(partial.aiCredits, 0.25);
     assert.equal(partial.partial, true);

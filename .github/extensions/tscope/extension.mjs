@@ -14,9 +14,10 @@ function send(response, status, type, body) {
 }
 
 async function startServer(session) {
-    const [html, script] = await Promise.all([
+    const [html, script, recentSessionsScript] = await Promise.all([
         readFile(new URL("./canvas.html", import.meta.url)),
         readFile(new URL("./canvas.mjs", import.meta.url)),
+        readFile(new URL("./recent-sessions.mjs", import.meta.url)),
     ]);
     // Loopback is shared with other local pages and processes. Require an
     // unguessable instance URL even for read-only usage data.
@@ -33,6 +34,8 @@ async function startServer(session) {
                     return send(response, 200, "text/html; charset=utf-8", html);
                 case `${prefix}canvas.mjs`:
                     return send(response, 200, "text/javascript; charset=utf-8", script);
+                case `${prefix}recent-sessions.mjs`:
+                    return send(response, 200, "text/javascript; charset=utf-8", recentSessionsScript);
                 case `${prefix}current`:
                 case `${prefix}recent`: {
                     const current = request.url.endsWith("/current");
