@@ -98,6 +98,20 @@ Skip the changeset for changes that don't need to ship: docs, tests, CI, interna
 
 You don't need to bump `package.json` yourself — Changesets does it.
 
+### Dependabot updates
+
+Dependabot PRs are labeled and merged automatically once CI passes. The **Classify release impact** CI job builds and packs `main` and the PR, then compares the published files and the production dependencies in `package-lock.json`:
+
+- `no-release-impact`: the published package is unchanged, so the PR is merged.
+- `release-needed`: the published package changes, so the PR is merged, a patch changeset PR is opened and merged, and the Release workflow opens the "version packages" PR. A maintainer still does the release by merging that PR.
+- `needs-review`: the PR waits for a maintainer. This happens when the classification fails, when the PR changes anything besides `package.json` and `package-lock.json` (GitHub Actions bumps, for example, which also need code-owner review), or when `main` has changed build inputs since CI ran. In the last case, comment `@dependabot rebase` to reclassify.
+
+Don't add changesets to Dependabot PRs by hand.
+
+### Required checks
+
+`main` requires the **CI result** check, so CI runs on every PR. PRs that GitHub Actions opens or updates (the version packages PR and the Dependabot changeset PRs) don't trigger CI on their own, so the workflows dispatch CI on those branches.
+
 ## Be respectful
 
 Treat everyone with respect. This is an alpha project built by a small team; keep feedback constructive and discussion focused on the work.

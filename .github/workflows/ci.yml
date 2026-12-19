@@ -11,12 +11,10 @@ on:
       - 'docs/**'
       - '.changeset/**'
       - 'LICENSE'
+  # No paths filter: "CI result" is a required check on main, so every PR must report it.
   pull_request:
-    paths-ignore:
-      - '**/*.md'
-      - 'docs/**'
-      - '.changeset/**'
-      - 'LICENSE'
+  # Used to run CI on PRs opened with GITHUB_TOKEN (release PR, Dependabot changeset PRs),
+  # which don't trigger pull_request workflows.
   workflow_dispatch:
 
 permissions:
@@ -36,3 +34,59 @@ jobs:
     with:
       node-version: ${{ matrix.node-version }}
       upload-coverage: true
+
+  # Single required status check for main's ruleset, aggregating the verify matrix.
+  result:
+    name: CI result
+    if: always()
+    needs: verify
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Check verify result
+        env:
+          VERIFY_RESULT: ${{ needs.verify.result }}
+        run: |
+          echo "verify: $VERIFY_RESULT"
+          test "$VERIFY_RESULT" = "success"
+
+  # Builds and packs the base and the merged PR to decide whether a Dependabot update
+  # changes what npm users install. The result is consumed by dependabot-automerge.yml.
+  # Runs with a read-only token; a failure here leaves the PR for manual review.
+  classify:
+    name: Classify release impact
+    if: github.event_name == 'pull_request' && github.event.pull_request.user.login == 'dependabot[bot]'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    continue-on-error: true
+    steps:
+      - name: Checkout merged PR
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          path: head
+          fetch-depth: 2
+          persist-credentials: false
+
+      - name: Checkout base
+        run: git -C head worktree add --detach ../base HEAD^1
+
+      - name: Set up Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce  # v7.2.0
+        with:
+          node-version: '22.x'
+
+      # The script comes from the base checkout so the PR can't change how it's judged.
+      - name: Classify
+        env:
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          BASE_SHA=$(git -C head rev-parse HEAD^1)
+          export BASE_SHA
+          node base/.github/scripts/classify-release-impact.mjs base head release-impact.json
+
+      - name: Upload result
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with:
+          name: release-impact
+          path: release-impact.json
+          retention-days: 7

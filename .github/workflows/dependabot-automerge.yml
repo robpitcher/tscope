@@ -1,0 +1,230 @@
+name: Dependabot auto-merge
+
+# Labels and merges Dependabot PRs once CI passes, based on the release-impact
+# classification produced by the "Classify release impact" job in ci.yml:
+#
+#   no-release-impact  merge the PR.
+#   release-needed     merge the PR, open and merge a patch changeset PR, then run
+#                      Release, which opens the "Version Packages" PR. Merging that
+#                      PR (the actual release) stays manual.
+#   needs-review       label and comment only; a maintainer handles the PR.
+#
+# Only PRs that change nothing but package.json and package-lock.json are eligible,
+# so a PR can't alter the CI job that classifies it. Anything unexpected fails closed
+# to needs-review.
+#
+# Runs in the base repository context with a write token, so it never checks out or
+# runs code from the Dependabot PR. The classification artifact is treated as data.
+#
+# Re-running a failed run resumes a release-needed PR that was already merged but
+# didn't get its changeset or Release dispatch.
+
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+
+permissions: {}
+
+concurrency:
+  group: dependabot-automerge-${{ github.event.workflow_run.head_branch }}
+  cancel-in-progress: false
+
+jobs:
+  automerge:
+    name: Label and merge
+    if: >-
+      github.event.workflow_run.event == 'pull_request' &&
+      github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.head_repository.full_name == github.repository &&
+      startsWith(github.event.workflow_run.head_branch, 'dependabot/')
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      actions: write        # read the CI artifact, dispatch CI and Release
+      contents: write       # merge PRs, push the changeset branch
+      issues: write         # create and apply labels, comment
+      pull-requests: write  # open and merge PRs
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      RUN_ID: ${{ github.event.workflow_run.id }}
+      HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
+      HEAD_BRANCH: ${{ github.event.workflow_run.head_branch }}
+
+    steps:
+      - name: Checkout main
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          ref: main
+
+      - name: Find the Dependabot PR
+        id: pr
+        run: |
+          pulls=$(gh api -X GET "repos/$GH_REPO/pulls" -f state=all -f head="${GH_REPO%%/*}:$HEAD_BRANCH")
+          pr=$(jq -c --arg sha "$HEAD_SHA" \
+            '[.[] | select(.user.login == "dependabot[bot]" and .head.sha == $sha)] | first' <<<"$pulls")
+          if [ -z "$pr" ] || [ "$pr" = "null" ]; then
+            echo "No Dependabot PR for $HEAD_BRANCH at $HEAD_SHA (the PR has probably moved on; a newer CI run will handle it)."
+            exit 0
+          fi
+
+          if [ "$(jq -r .state <<<"$pr")" = open ] && [ "$(jq -r .draft <<<"$pr")" = false ]; then
+            mode=fresh
+          elif [ "$(jq -r '.merged_at != null and any(.labels[]; .name == "release-needed")' <<<"$pr")" = true ]; then
+            mode=resume
+          else
+            echo "PR is closed, a draft, or merged without needing a release; nothing to do."
+            exit 0
+          fi
+
+          jq -r .title <<<"$pr" > "$RUNNER_TEMP/pr-title"
+          echo "number=$(jq -r .number <<<"$pr")" >> "$GITHUB_OUTPUT"
+          echo "mode=$mode" >> "$GITHUB_OUTPUT"
+
+      - name: Classify and label
+        id: classify
+        if: steps.pr.outputs.mode == 'fresh'
+        env:
+          NUMBER: ${{ steps.pr.outputs.number }}
+        run: |
+          reason=""
+          needs_review() { [ -n "$reason" ] || reason=$1; }
+
+          # 1. The PR may only touch the npm manifests. These API calls must succeed;
+          #    a failure stops the job before anything is merged.
+          files=$(gh api --paginate "repos/$GH_REPO/pulls/$NUMBER/files" --jq '.[].filename')
+          changed=$(gh api "repos/$GH_REPO/pulls/$NUMBER" --jq .changed_files)
+          if [ "$(grep -c . <<<"$files")" != "$changed" ]; then
+            needs_review "the PR's file list could not be fully read"
+          fi
+          unexpected=$(grep -Ev '^(package\.json|package-lock\.json)$' <<<"$files" || true)
+          if [ -n "$unexpected" ]; then
+            needs_review "it changes files other than package.json and package-lock.json ($(tr '\n' ' ' <<<"$unexpected" | sed 's/ $//'))"
+          fi
+
+          # 2. The classification must exist and match this exact head commit.
+          impact="$RUNNER_TEMP/impact/release-impact.json"
+          : > "$RUNNER_TEMP/reasons"
+          if [ -z "$reason" ]; then
+            if ! gh run download "$RUN_ID" --name release-impact --dir "$RUNNER_TEMP/impact"; then
+              needs_review "the classification is missing (the Classify release impact job failed or was skipped)"
+            elif [ "$(jq -r .headSha "$impact")" != "$HEAD_SHA" ]; then
+              needs_review "the classification is for a different commit"
+            else
+              case "$(jq -r .result "$impact")" in
+                no-release-impact|release-needed) ;;
+                *) needs_review "the classification result is unrecognized" ;;
+              esac
+              jq -r '.reasons[]? | "- " + .' "$impact" > "$RUNNER_TEMP/reasons"
+            fi
+          fi
+
+          # 3. Main must not have changed anything that affects the build since the
+          #    classification, or the verdict may not hold for the merged result.
+          if [ -z "$reason" ]; then
+            base_sha=$(jq -r .baseSha "$impact")
+            if ! compare=$(gh api "repos/$GH_REPO/compare/$base_sha...main"); then
+              needs_review "main could not be compared with the classified base"
+            elif ! jq -e '.status == "identical" or .status == "ahead"' <<<"$compare" >/dev/null \
+              || [ "$(jq '.files | length' <<<"$compare")" -ge 300 ]; then
+              needs_review "main has diverged from the classified base; comment \`@dependabot rebase\` to reclassify"
+            else
+              moved=$(jq -r '.files[].filename' <<<"$compare" \
+                | grep -E '^(src/|tsconfig[^/]*\.json$|package\.json$|package-lock\.json$)' || true)
+              if [ -n "$moved" ]; then
+                needs_review "main changed build inputs since classification; comment \`@dependabot rebase\` to reclassify"
+              fi
+            fi
+          fi
+
+          if [ -n "$reason" ]; then
+            result=needs-review
+          else
+            result=$(jq -r .result "$impact")
+          fi
+
+          gh label create no-release-impact --force --color 0E8A16 \
+            --description "Dependabot update that doesn't change the published package"
+          gh label create release-needed --force --color D93F0B \
+            --description "Dependabot update that changes the published package"
+          gh label create needs-review --force --color FBCA04 \
+            --description "Dependabot update that needs a maintainer"
+          for label in no-release-impact release-needed needs-review; do
+            if [ "$label" != "$result" ]; then
+              gh api -X DELETE "repos/$GH_REPO/issues/$NUMBER/labels/$label" >/dev/null 2>&1 || true
+            fi
+          done
+          gh api "repos/$GH_REPO/issues/$NUMBER/labels" -f "labels[]=$result" >/dev/null
+
+          if [ "$result" = needs-review ]; then
+            gh pr comment "$NUMBER" --body "Not auto-merging: $reason."
+          fi
+
+          {
+            echo "### PR #$NUMBER: \`$result\`"
+            if [ -n "$reason" ]; then echo "Reason: $reason"; fi
+            cat "$RUNNER_TEMP/reasons"
+          } >> "$GITHUB_STEP_SUMMARY"
+          echo "result=$result" >> "$GITHUB_OUTPUT"
+
+      - name: Merge the Dependabot PR
+        if: steps.classify.outputs.result == 'no-release-impact' || steps.classify.outputs.result == 'release-needed'
+        env:
+          NUMBER: ${{ steps.pr.outputs.number }}
+        run: .github/scripts/merge-pr.sh "$NUMBER" "$HEAD_SHA"
+
+      - name: Add a changeset and start a release
+        if: steps.classify.outputs.result == 'release-needed' || steps.pr.outputs.mode == 'resume'
+        env:
+          NUMBER: ${{ steps.pr.outputs.number }}
+        run: |
+          branch="changeset/dependabot-pr-$NUMBER"
+          file=".changeset/dependabot-pr-$NUMBER.md"
+          git fetch origin main
+
+          if git cat-file -e "origin/main:$file" 2>/dev/null; then
+            echo "$file is already on main."
+          else
+            title=$(sed -E 's/^chore\(deps[^)]*\): //' "$RUNNER_TEMP/pr-title")
+            git switch -C "$branch" origin/main
+            printf -- '---\n"%s": patch\n---\n\nDependency update: %s (#%s).\n' \
+              "$(jq -r .name package.json)" "$title" "$NUMBER" > "$file"
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add "$file"
+            git commit -m "chore: add changeset for #$NUMBER"
+            git push --force origin "$branch"
+            sha=$(git rev-parse HEAD)
+
+            cs_pr=$(gh pr list --head "$branch" --state open --json number --jq '.[0].number // empty')
+            if [ -z "$cs_pr" ]; then
+              gh pr create --base main --head "$branch" \
+                --title "chore: add changeset for #$NUMBER" \
+                --body "Automated patch changeset for #$NUMBER, which changes the published package. Opened by the Dependabot auto-merge workflow."
+              cs_pr=$(gh pr list --head "$branch" --state open --json number --jq '.[0].number')
+            fi
+
+            # PRs pushed with GITHUB_TOKEN don't trigger CI; dispatch it to report "CI result".
+            gh workflow run ci.yml --ref "$branch"
+            run_id=""
+            for _ in $(seq 1 20); do
+              run_id=$(gh run list --workflow ci.yml --branch "$branch" --event workflow_dispatch \
+                --json databaseId,headSha --jq "[.[] | select(.headSha == \"$sha\")][0].databaseId // empty")
+              [ -n "$run_id" ] && break
+              sleep 6
+            done
+            if [ -z "$run_id" ]; then
+              echo "CI did not start for $branch." >&2
+              exit 1
+            fi
+            gh run watch "$run_id" --exit-status --interval 30 > /dev/null
+
+            .github/scripts/merge-pr.sh "$cs_pr" "$sha"
+            gh api -X DELETE "repos/$GH_REPO/git/refs/heads/$branch" || true
+            echo "Merged changeset PR #$cs_pr." >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+          # Merges made with GITHUB_TOKEN don't trigger push workflows; start Release directly.
+          gh workflow run release.yml --ref main
+          echo "Started Release on main." >> "$GITHUB_STEP_SUMMARY"

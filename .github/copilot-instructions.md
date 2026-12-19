@@ -14,6 +14,8 @@ Add a `.changeset/*.md` file whenever a change is user-facing, package-visible, 
 
 Do not add a changeset for purely internal refactors, test-only changes, or non-shipping documentation unless the change is intended for a release.
 
+Do not add changesets to Dependabot PRs. The Dependabot auto-merge workflow decides whether an update changes the published package and adds a changeset itself when it does.
+
 ## How to add one
 
 Run:

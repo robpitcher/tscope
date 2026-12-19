@@ -4,15 +4,20 @@ on:
   push:
     branches:
       - main
+  # Dispatched by dependabot-automerge.yml after it merges a changeset, since merges
+  # made with GITHUB_TOKEN don't trigger push workflows.
+  workflow_dispatch:
 
 # Required so the action can:
 #   contents: write       -> create release tags / GitHub releases
 #   pull-requests: write  -> open / update the "Version Packages" PR
 #   id-token: write       -> npm trusted publishing (OIDC)
+#   actions: write        -> dispatch CI on the "Version Packages" PR
 permissions:
   contents: write
   pull-requests: write
   id-token: write
+  actions: write
 
 concurrency:
   group: release-${{ github.workflow }}-${{ github.ref }}
@@ -27,6 +32,8 @@ jobs:
   release:
     name: Release
     needs: verify
+    # Publishing credentials are only used from main, including manual dispatches.
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 15
 
@@ -50,6 +57,7 @@ jobs:
         run: npm ci --no-fund --no-audit
 
       - name: Create release PR or publish
+        id: changesets
         uses: changesets/action@ae32849d5ba541f9ae29e40e22a623bc13562f51  # v2.1.2
         with:
           # Runs `npm run changeset:version` when opening/updating the PR
@@ -65,3 +73,12 @@ jobs:
           pr-title: "chore(release): version packages"
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      # The release PR is pushed with GITHUB_TOKEN, which doesn't trigger pull_request
+      # workflows, so dispatch CI to report the required "CI result" check on it.
+      - name: Run CI on the release PR
+        if: steps.changesets.outputs.pr-number != ''
+        run: gh workflow run ci.yml --ref changeset-release/main
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
