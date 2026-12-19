@@ -72,6 +72,7 @@ interface SessionAccumulator {
   models: Record<string, TokenCounts>;
   modelCosts: Record<string, number>;
   incompleteTokens: { input: boolean; output: boolean };
+  incompleteModelTokens: NonNullable<NormalizedSession["incompleteModelTokens"]>;
   missingCost: boolean;
   partialModelCosts: Set<string>;
   earliestStartTimeMs: number;
@@ -149,6 +150,7 @@ export class OtelDataSource implements DataSource {
             models: {},
             modelCosts: {},
             incompleteTokens: { input: false, output: false },
+            incompleteModelTokens: {},
             missingCost: false,
             partialModelCosts: new Set(),
             earliestStartTimeMs: Infinity,
@@ -170,8 +172,11 @@ export class OtelDataSource implements DataSource {
           "unknown";
 
         // Accumulate token counts (same semantics as events.jsonl: input includes cache subsets)
-        acc.incompleteTokens.input ||= !isUsageCount(attrs["gen_ai.usage.input_tokens"]);
-        acc.incompleteTokens.output ||= !isUsageCount(attrs["gen_ai.usage.output_tokens"]);
+        const modelIncomplete = acc.incompleteModelTokens[model] ??= { input: false, output: false };
+        modelIncomplete.input ||= !isUsageCount(attrs["gen_ai.usage.input_tokens"]);
+        modelIncomplete.output ||= !isUsageCount(attrs["gen_ai.usage.output_tokens"]);
+        acc.incompleteTokens.input ||= modelIncomplete.input;
+        acc.incompleteTokens.output ||= modelIncomplete.output;
         const counts: TokenCounts = {
           inputTokens: numAttr(attrs, "gen_ai.usage.input_tokens"),
           outputTokens: numAttr(attrs, "gen_ai.usage.output_tokens"),
@@ -260,6 +265,9 @@ export class OtelDataSource implements DataSource {
         inProgress: false,
         source: "otel",
         ...(acc.incompleteTokens.input || acc.incompleteTokens.output ? { incompleteTokens: acc.incompleteTokens } : {}),
+        ...(Object.values(acc.incompleteModelTokens).some(({ input, output }) => input || output)
+          ? { incompleteModelTokens: acc.incompleteModelTokens }
+          : {}),
         ...(hasCost && acc.missingCost ? { partialCost: true } : {}),
         modelCosts: hasCost ? modelCosts : undefined,
         ...(hasCost && acc.partialModelCosts.size ? { partialModelCosts: [...acc.partialModelCosts] } : {}),

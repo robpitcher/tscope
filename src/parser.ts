@@ -246,6 +246,7 @@ export async function parseEventsFile(
   let apiDurationMs: number | undefined = undefined;
   let totalNanoAiu: number | undefined = undefined;
   const incompleteTokens = { input: false, output: false };
+  const incompleteModelTokens: NonNullable<ParsedSession["incompleteModelTokens"]> = {};
   let missingCost = false;
 
   for (const shutdown of shutdownEvents) {
@@ -255,8 +256,11 @@ export async function parseEventsFile(
     }
     for (const [modelName, metrics] of Object.entries(rawMetrics ?? {})) {
       if (typeof modelName === "string" && metrics && typeof metrics === "object") {
-        incompleteTokens.input ||= !isUsageCount(metrics.usage?.inputTokens);
-        incompleteTokens.output ||= !isUsageCount(metrics.usage?.outputTokens);
+        const modelIncomplete = incompleteModelTokens[modelName] ??= { input: false, output: false };
+        modelIncomplete.input ||= !isUsageCount(metrics.usage?.inputTokens);
+        modelIncomplete.output ||= !isUsageCount(metrics.usage?.outputTokens);
+        incompleteTokens.input ||= modelIncomplete.input;
+        incompleteTokens.output ||= modelIncomplete.output;
         const counts = extractTokenCounts(metrics.usage);
         models[modelName] = models[modelName]
           ? addTokenCounts(models[modelName], counts)
@@ -303,6 +307,9 @@ export async function parseEventsFile(
     chronicleTips,
     inProgress: false,
     ...(incompleteTokens.input || incompleteTokens.output ? { incompleteTokens } : {}),
+    ...(Object.values(incompleteModelTokens).some(({ input, output }) => input || output)
+      ? { incompleteModelTokens }
+      : {}),
     ...(totalCost !== undefined && missingCost ? { partialCost: true } : {}),
     ...(apiDurationMs !== undefined ? { apiDurationMs } : {}),
     ...(apiDurationMs !== undefined ? { apiDurationSource: "logs" as const } : {}),

@@ -87,6 +87,8 @@ export interface ParsedSession {
   models: Record<string, TokenCounts>;
   /** Token totals cannot be reconstructed when any contributing record omits a count. */
   incompleteTokens?: { input: boolean; output: boolean };
+  /** Per-model token totals that cannot be reconstructed from their contributing records. */
+  incompleteModelTokens?: Record<string, { input: boolean; output: boolean }>;
   /** Some contributing records did not report credits; totalCost is a subtotal. */
   partialCost?: boolean;
   /**

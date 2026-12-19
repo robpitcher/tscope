@@ -84,7 +84,7 @@ test("recent usage reads the latest 20 sessions without sending local paths", as
                     ...(index === 20 ? { totalNanoAiu: 0, aiCreditsStatus: "unavailable" } : {}),
                     ...(index === 18 ? { totalNanoAiu: 500_000_000, aiCreditsStatus: "partial" } : {}),
                     ...(index === 17 ? { totalNanoAiu: 0, aiCreditsStatus: "complete" } : {}),
-                } },
+                }, ...(index === 19 ? { second: { usage: { inputTokens: 8, outputTokens: 30 } } } : {}) },
                 ...(index === 20 ? { totalNanoAiu: 0 } : {}),
                 ...(index === 18 ? { totalNanoAiu: 500_000_000 } : {}),
                 ...(index === 17 ? { totalNanoAiu: 0 } : {}),
@@ -110,6 +110,7 @@ test("recent usage reads the latest 20 sessions without sending local paths", as
     assert.equal(sessions[1].aiCredits, null);
     assert.equal(sessions[1].output, null);
     assert.equal(sessions[1].models[0].output, null);
+    assert.equal(sessions[1].models[1].output, 30);
     assert.equal(sessions[2].output, 0);
     assert.equal(sessions[2].aiCredits, 0.5);
     assert.equal(sessions[2].partial, true);
@@ -144,6 +145,9 @@ test("recent usage reads the latest 20 sessions without sending local paths", as
     assert.equal(partial.output, null);
     assert.deepEqual(partial.models.map(({ name, aiCredits, partial }) => [name, aiCredits, partial]), [
         ["first", 0.25, true], ["second", 0, undefined],
+    ]);
+    assert.deepEqual(partial.models.map(({ name, output }) => [name, output]), [
+        ["first", null], ["second", 2],
     ]);
     const reconciled = merged.find(({ name }) => name === "Example 17");
     assert.equal(reconciled.models[0].aiCredits, 0);

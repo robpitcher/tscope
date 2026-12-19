@@ -60,12 +60,13 @@ export async function loadRecentUsage() {
                 aiCredits: reported(session.totalCost),
                 ...(session.partialCost ? { partial: true } : {}),
                 models: Object.entries(session.models).map(([name, tokens]) => {
+                    const modelIncomplete = session.incompleteModelTokens?.[name] ?? {};
                     const aiCredits = reported(session.modelCosts && Object.hasOwn(session.modelCosts, name)
                         ? session.modelCosts[name] : undefined);
                     return {
                         name,
-                        input: missingInput ? null : tokens.inputTokens,
-                        output: missingOutput ? null : tokens.outputTokens,
+                        input: modelIncomplete.input ? null : tokens.inputTokens,
+                        output: modelIncomplete.output ? null : tokens.outputTokens,
                         cacheRead: tokens.cacheReadTokens,
                         cacheWrite: tokens.cacheWriteTokens,
                         aiCredits,
