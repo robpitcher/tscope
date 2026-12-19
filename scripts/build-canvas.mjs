@@ -3,7 +3,7 @@ import { fileURLToPath } from "node:url";
 
 const root = new URL("../", import.meta.url);
 const extension = new URL(".github/extensions/tscope/", root);
-const bundle = new URL(".local/canvas/tscope/", root);
+const bundle = new URL("canvas/tscope/", root);
 const assets = [
     "extension.json", "extension.mjs", "canvas.html", "canvas.mjs", "recent-sessions.mjs", "usage.mjs",
 ];

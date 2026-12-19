@@ -11,6 +11,15 @@
 
 `tscope` is a command-line tool that reads your local Copilot CLI session files, measures tokens used per model (input, output, cache read, cache write), and displays a clear report — in the terminal, as JSON, or as an interactive HTML dashboard.
 
+> [!TIP]
+> **New: tscope canvas for the GitHub Copilot app.** See running token and AI-credit usage for your current session, and browse recent sessions, in a side panel of the Copilot app. No clone or build needed. In the Copilot app, open **Customize → Add from URL** and paste:
+>
+> ```text
+> https://github.com/robpitcher/tscope/tree/main/canvas/tscope
+> ```
+>
+> Then ask Copilot to **open the tscope usage canvas**. [Learn more](docs/development.md#copilot-app-canvas).
+
 ## Quick Start
 
 ```bash
@@ -43,7 +52,7 @@ The `--html` dashboard follows your system's light/dark theme:
 - 💰 **Per-session cost** — uses complete shutdown totals and per-model credits when available, while retaining OTel token and trace detail
 - 📅 **Recent-by-default** — shows the 20 most recent sessions by default
 - 📈 **HTML dashboard** — friendly session names, click-to-copy resume commands, token charts, sort controls, CSV export, and system light/dark theme
-- **Copilot app canvas** — see running usage for the current session and switch to recent sessions from a [tscope checkout](docs/development.md#copilot-app-canvas)
+- 🖼️ **Copilot app canvas** — see running usage for the current session and switch to recent sessions; [install it from a URL](#tscope) without cloning
 - 💡 **Chronicle Insights** — if a session ran `/chronicle tips` or `/chronicle cost-tips`, the recommendations are surfaced in the HTML dashboard
 - 📤 **JSON output** — machine-readable schema (`tscope/report/v9`) for scripting, including per-session GitHub repo metadata when available
 

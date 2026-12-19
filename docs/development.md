@@ -30,7 +30,11 @@ tscope/
 │           ├── fs.ts         # Filesystem helpers (tmp dirs, event files)
 │           └── render.ts     # Renderer capture helpers
 ├── scripts/
+│   ├── build-canvas.mjs          # Builds the standalone canvas into canvas/tscope/
+│   ├── test-canvas-bundle.mjs    # Tests the standalone canvas from a temporary directory
 │   └── screenshot-dashboard.mjs  # Generates synthetic HTML preview for CI screenshots
+├── canvas/tscope/            # Published standalone Copilot app canvas (generated)
+├── .github/extensions/tscope/  # Project Copilot app canvas source
 ├── docs/                     # Documentation (you are here)
 ├── package.json              # Dependencies, scripts, metadata
 ├── tsconfig.json             # TypeScript config
@@ -47,10 +51,14 @@ Compiles TypeScript to the `dist/` directory.
 
 ## Copilot App Canvas
 
-Open a tscope checkout in a GitHub Copilot app session that supports project
-extensions and canvases. Ask Copilot to **open the tscope usage canvas** and
-approve the extension launch if prompted. If the project extension isn't listed
-after updating the checkout, start a new session.
+To use the canvas without cloning tscope, open **Customize → Add from URL** in
+the GitHub Copilot app and paste
+`https://github.com/robpitcher/tscope/tree/main/canvas/tscope`. To use the
+project copy instead, open a tscope checkout in a GitHub Copilot app session
+that supports project extensions and canvases. Either way, ask Copilot to
+**open the tscope usage canvas** and approve the extension launch if prompted.
+If the project extension isn't listed after updating the checkout, start a new
+session.
 
 The canvas opens on **Current session**. It reads running token and AI-credit
 totals from Copilot without waiting for a shutdown record or requiring OTel.
@@ -80,16 +88,19 @@ segment of a model's token bar to see the token type and exact count.
 After building, run `node --test .github/extensions/tscope/usage.test.mjs` to
 test the canvas's usage adapters, sorting, and filters.
 
-### Build a standalone canvas
+### Published standalone canvas
 
-With Node.js 22.11 or newer, run `npm ci` and `npm run build:canvas` to
-regenerate `.local/canvas/tscope/`.
-To distribute it, publish the **entire** generated `tscope` folder to GitHub,
-keeping `extension.json` at the folder root. Share that folder's GitHub tree URL
-(`https://github.com/OWNER/REPO/tree/REF/PATH/tscope`) for users to paste into
-**Customize → Add from URL** in the Copilot app. Users don't need to clone this
-repository or install or build tscope. The canvas still reads usage on the session
-host. Automatic updates are not configured.
+`canvas/tscope/` is the published standalone bundle that users install from
+`https://github.com/robpitcher/tscope/tree/main/canvas/tscope`. It is generated;
+don't edit it by hand. Change `.github/extensions/tscope/` or `src/`, then run
+`npm ci` and `npm run build:canvas` (Node.js 22.11 or newer) to regenerate it and
+commit the result with your change. The bundle contains plain JavaScript, HTML,
+and JSON only, with no dependencies or native binaries.
+
+The **Canvas bundle** workflow (`.github/workflows/canvas-bundle.yml`) rebuilds
+and tests the bundle on pull requests and pushes to `main` that touch its inputs.
+It fails if the committed bundle doesn't match a fresh build; it never commits.
+Copies installed from the published URL don't update automatically.
 
 Run `npm run test:canvas-bundle` to build and test the bundle from a temporary
 directory outside the checkout. When testing a user-installed copy in the app,

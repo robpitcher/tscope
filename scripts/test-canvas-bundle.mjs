@@ -8,7 +8,7 @@ import { pathToFileURL } from "node:url";
 const temp = await mkdtemp(join(tmpdir(), "tscope-bundle-test-"));
 try {
     const bundle = join(temp, "tscope");
-    await cp(new URL("../.local/canvas/tscope/", import.meta.url), bundle, { recursive: true });
+    await cp(new URL("../canvas/tscope/", import.meta.url), bundle, { recursive: true });
     const testFile = join(bundle, "usage.test.mjs");
     await copyFile(new URL("../.github/extensions/tscope/usage.test.mjs", import.meta.url), testFile);
     execFileSync(process.execPath, ["--test", testFile], { cwd: temp, stdio: "inherit" });

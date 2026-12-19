@@ -1,0 +1,72 @@
+name: Canvas bundle
+
+# Verifies that the committed Copilot app canvas in canvas/tscope/ matches a fresh build.
+# The bundle is rebuilt locally with `npm run build:canvas` and committed with the change.
+on:
+  pull_request:
+    paths:
+      - '.github/extensions/tscope/**'
+      - 'canvas/**'
+      - 'src/**'
+      - 'scripts/build-canvas.mjs'
+      - 'scripts/test-canvas-bundle.mjs'
+      - 'LICENSE'
+      - 'package.json'
+      - 'package-lock.json'
+      - 'tsconfig.json'
+      - '.github/workflows/canvas-bundle.yml'
+  push:
+    branches:
+      - main
+    paths:
+      - '.github/extensions/tscope/**'
+      - 'canvas/**'
+      - 'src/**'
+      - 'scripts/build-canvas.mjs'
+      - 'scripts/test-canvas-bundle.mjs'
+      - 'LICENSE'
+      - 'package.json'
+      - 'package-lock.json'
+      - 'tsconfig.json'
+      - '.github/workflows/canvas-bundle.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: canvas-bundle-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  bundle:
+    name: Check canvas bundle
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce  # v7.2.0
+        with:
+          node-version: '22.x'
+          cache: 'npm'
+
+      - name: Install dependencies
+        run: npm ci --no-fund --no-audit
+
+      - name: Build and test canvas bundle
+        run: npm run test:canvas-bundle
+
+      - name: Fail on stale bundle
+        run: |
+          git add -A canvas/tscope
+          if ! git diff --cached --quiet -- canvas/tscope; then
+            git diff --cached --stat -- canvas/tscope
+            echo "::error::canvas/tscope is out of date. Run 'npm run build:canvas' locally and commit the result."
+            exit 1
+          fi
