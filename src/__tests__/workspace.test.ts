@@ -3,7 +3,7 @@
  * workspace.yaml and enriching sessions by sessionId.
  */
 
-import fs = require("fs");
+import fs from "fs";
 import * as path from "path";
 import {
   readWorkspaceClientName,
