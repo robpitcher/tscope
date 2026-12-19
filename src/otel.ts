@@ -229,7 +229,7 @@ export function otelStatus(): number {
 
     // Show rotation status if rotation module is available
     try {
-      // eslint-disable-next-line @typescript-eslint/no-var-requires
+      // eslint-disable-next-line @typescript-eslint/no-require-imports
       const { getRotationStatus, resolveRotationConfig } = require("./otelRotation");
       const config = resolveRotationConfig(process.env);
       const status = getRotationStatus(exportPath, config);
@@ -436,7 +436,7 @@ export async function otelPrune(
   }
 
   // Import rotation functions (lazy-load to avoid circular dependency)
-  // eslint-disable-next-line @typescript-eslint/no-var-requires
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
   const { resolveRotationConfig, rotateOtelFile, getRotationStatus } = require("./otelRotation");
 
   const otelPath = getOtelExportPath();

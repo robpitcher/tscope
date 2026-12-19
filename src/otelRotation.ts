@@ -472,7 +472,7 @@ export function getRotationStatus(
 export function maybeAutoRotate(otelPath?: string): void {
   try {
     // Lazy-load getOtelExportPath to avoid circular dependency at module load time
-    // eslint-disable-next-line @typescript-eslint/no-var-requires
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
     const { getOtelExportPath } = require("./otel");
 
     // Get the OTel export path (defaults to ~/.copilot/tscope/otel.jsonl)
