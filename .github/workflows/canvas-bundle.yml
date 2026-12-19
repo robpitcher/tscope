@@ -1,0 +1,100 @@
+name: Canvas bundle
+
+# Keeps the published Copilot app canvas in canvas/tscope/ in sync with its sources.
+# Same-repo PRs get the rebuilt bundle committed to their branch; fork PRs and pushes
+# to main only verify it, because main requires changes to land through a PR.
+on:
+  pull_request:
+    paths:
+      - '.github/extensions/tscope/**'
+      - 'canvas/**'
+      - 'src/**'
+      - 'scripts/build-canvas.mjs'
+      - 'scripts/test-canvas-bundle.mjs'
+      - 'LICENSE'
+      - 'package.json'
+      - 'package-lock.json'
+      - 'tsconfig.json'
+      - '.github/workflows/canvas-bundle.yml'
+  push:
+    branches:
+      - main
+    paths:
+      - '.github/extensions/tscope/**'
+      - 'canvas/**'
+      - 'src/**'
+      - 'scripts/build-canvas.mjs'
+      - 'scripts/test-canvas-bundle.mjs'
+      - 'LICENSE'
+      - 'package.json'
+      - 'package-lock.json'
+      - 'tsconfig.json'
+      - '.github/workflows/canvas-bundle.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: canvas-bundle-${{ github.workflow }}-${{ github.head_ref || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  bundle:
+    name: Build canvas bundle
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    env:
+      CAN_PUSH: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository }}
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          # Check out the PR branch itself (not the merge commit) so the rebuilt bundle can be pushed to it.
+          ref: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && github.head_ref || '' }}
+          persist-credentials: false
+
+      - name: Set up Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce  # v7.2.0
+        with:
+          node-version: '22.x'
+          cache: 'npm'
+
+      - name: Install dependencies
+        run: npm ci --no-fund --no-audit
+
+      - name: Build and test canvas bundle
+        run: npm run test:canvas-bundle
+
+      - name: Detect bundle changes
+        id: diff
+        run: |
+          git add -A canvas/tscope
+          if git diff --cached --quiet -- canvas/tscope; then
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+            git diff --cached --stat -- canvas/tscope
+          fi
+
+      - name: Commit rebuilt bundle to PR branch
+        if: steps.diff.outputs.changed == 'true' && env.CAN_PUSH == 'true'
+        env:
+          # Optional token so the bot commit triggers CI and CodeQL; GITHUB_TOKEN pushes do not.
+          PUSH_TOKEN: ${{ secrets.CANVAS_BUNDLE_TOKEN || secrets.GITHUB_TOKEN }}
+          HEAD_REF: ${{ github.head_ref }}
+          REPOSITORY: ${{ github.repository }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898810+github-actions[bot]@users.noreply.github.com"
+          git commit -m "chore(canvas): rebuild published canvas bundle"
+          git push "https://x-access-token:${PUSH_TOKEN}@github.com/${REPOSITORY}.git" "HEAD:refs/heads/${HEAD_REF}"
+
+      - name: Fail on stale bundle
+        if: steps.diff.outputs.changed == 'true' && env.CAN_PUSH != 'true'
+        run: |
+          echo "::error::canvas/tscope is out of date. Run 'npm run build:canvas' and commit the result."
+          exit 1

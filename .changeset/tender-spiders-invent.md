@@ -10,4 +10,4 @@ Round displayed credit totals and per-model credits in recent session cards to t
 Distinguish missing counts and partial credit subtotals from reported zeroes, and report history read failures separately from empty history.
 Preserve per-model token completeness so a missing count for one model does not hide valid counts for another.
 Track credit availability and partial subtotals per model in recent session details.
-Build a standalone Copilot app canvas bundle that users can install from a published GitHub folder URL without cloning or building tscope.
+Publish a standalone Copilot app canvas at https://github.com/robpitcher/tscope/tree/main/canvas/tscope that users can install with **Customize → Add from URL** without cloning or building tscope.
