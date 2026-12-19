@@ -80,9 +80,14 @@ test("recent usage reads the latest 20 sessions without sending local paths", as
                 modelMetrics: { first: { usage: index === 19
                     ? { inputTokens: index }
                     : { inputTokens: index, outputTokens: index === 18 ? 0 : 100,
-                        cacheReadTokens: 5, cacheWriteTokens: 2 } } },
+                        cacheReadTokens: 5, cacheWriteTokens: 2 },
+                    ...(index === 20 ? { totalNanoAiu: 0, aiCreditsStatus: "unavailable" } : {}),
+                    ...(index === 18 ? { totalNanoAiu: 500_000_000, aiCreditsStatus: "partial" } : {}),
+                    ...(index === 17 ? { totalNanoAiu: 0, aiCreditsStatus: "complete" } : {}),
+                } },
                 ...(index === 20 ? { totalNanoAiu: 0 } : {}),
                 ...(index === 18 ? { totalNanoAiu: 500_000_000 } : {}),
+                ...(index === 17 ? { totalNanoAiu: 0 } : {}),
             } },
         ];
         if (index === 18) {
@@ -108,19 +113,23 @@ test("recent usage reads the latest 20 sessions without sending local paths", as
     assert.equal(sessions[2].output, 0);
     assert.equal(sessions[2].aiCredits, 0.5);
     assert.equal(sessions[2].partial, true);
+    assert.equal(sessions[2].models[0].partial, true);
     assert.equal(sessions[19].name, "Example 1");
 
     const otel = join(home, ".copilot", "tscope");
     await mkdir(otel);
-    const span = (id, usage, cost) => ({
-        type: "span", name: "chat first", startTime: [1767312000, 0],
-        attributes: { "gen_ai.conversation.id": id, "gen_ai.usage.input_tokens": 50,
+    const span = (id, usage, cost, model = "first") => ({
+        type: "span", name: `chat ${model}`, startTime: [1767312000, 0],
+        attributes: { "gen_ai.conversation.id": id, "gen_ai.response.model": model, "gen_ai.usage.input_tokens": 50,
             ...usage, "github.copilot.nano_aiu": cost },
     });
     await writeFile(join(otel, "otel.jsonl"), [
         span("zero-otel", { "gen_ai.usage.output_tokens": 0 }, 0),
         span("partial-otel", { "gen_ai.usage.output_tokens": 2 }, 250_000_000),
         span("partial-otel", {}, undefined),
+        span("partial-otel", { "gen_ai.usage.output_tokens": 2 }, 0, "second"),
+        span("fixture-17", { "gen_ai.usage.output_tokens": 2 }, 0),
+        span("fixture-17", { "gen_ai.usage.output_tokens": 2 }, undefined),
         span("fixture-20", {}, 250_000_000),
         span("fixture-20", {}, undefined),
     ].map((record) => JSON.stringify(record)).join("\n") + "\n");
@@ -133,6 +142,12 @@ test("recent usage reads the latest 20 sessions without sending local paths", as
     assert.equal(partial.aiCredits, 0.25);
     assert.equal(partial.partial, true);
     assert.equal(partial.output, null);
+    assert.deepEqual(partial.models.map(({ name, aiCredits, partial }) => [name, aiCredits, partial]), [
+        ["first", 0.25, true], ["second", 0, undefined],
+    ]);
+    const reconciled = merged.find(({ name }) => name === "Example 17");
+    assert.equal(reconciled.models[0].aiCredits, 0);
+    assert.equal(reconciled.models[0].partial, undefined);
     const complete = merged.find(({ name }) => name === "Example 20");
     assert.equal(complete.aiCredits, 0);
     assert.equal(complete.partial, undefined);

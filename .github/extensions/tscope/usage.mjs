@@ -60,16 +60,19 @@ export async function loadRecentUsage() {
                 output: missingOutput ? null : models.reduce((total, model) => total + model.outputTokens, 0),
                 aiCredits: reported(session.totalCost),
                 ...(session.partialCost ? { partial: true } : {}),
-                models: Object.entries(session.models).map(([name, tokens]) => ({
-                    name,
-                    input: missingInput ? null : tokens.inputTokens,
-                    output: missingOutput ? null : tokens.outputTokens,
-                    cacheRead: tokens.cacheReadTokens,
-                    cacheWrite: tokens.cacheWriteTokens,
-                    aiCredits: reported(session.modelCosts && Object.hasOwn(session.modelCosts, name)
-                        ? session.modelCosts[name] : undefined),
-                    partial: session.partialCost,
-                })),
+                models: Object.entries(session.models).map(([name, tokens]) => {
+                    const aiCredits = reported(session.modelCosts && Object.hasOwn(session.modelCosts, name)
+                        ? session.modelCosts[name] : undefined);
+                    return {
+                        name,
+                        input: missingInput ? null : tokens.inputTokens,
+                        output: missingOutput ? null : tokens.outputTokens,
+                        cacheRead: tokens.cacheReadTokens,
+                        cacheWrite: tokens.cacheWriteTokens,
+                        aiCredits,
+                        partial: aiCredits !== null ? session.partialModelCosts?.includes(name) || undefined : undefined,
+                    };
+                }),
             };
         }),
     };

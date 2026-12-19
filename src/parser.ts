@@ -40,6 +40,7 @@ interface RawModelUsage {
 interface RawModelMetrics {
   usage?: RawModelUsage;
   totalNanoAiu?: number;
+  aiCreditsStatus?: "complete" | "partial" | "unavailable";
 }
 
 interface RawSessionShutdown {
@@ -237,6 +238,7 @@ export async function parseEventsFile(
   // cumulative session totals are the sum across runs.
   const models: Record<string, TokenCounts> = {};
   const modelNanoAiu: Record<string, number> = {};
+  const partialModelCosts = new Set<string>();
   // Cumulative API call time across runs. `totalApiDurationMs` is per-run
   // (each shutdown reports only that run's compute time), so summing gives
   // total compute time across resumed runs. Undefined if no shutdown
@@ -260,8 +262,11 @@ export async function parseEventsFile(
           ? addTokenCounts(models[modelName], counts)
           : counts;
         const modelCost = metrics.totalNanoAiu;
-        if (typeof modelCost === "number" && isFinite(modelCost) && modelCost >= 0) {
+        if (metrics.aiCreditsStatus !== "unavailable" && isUsageCount(modelCost)) {
           modelNanoAiu[modelName] = (modelNanoAiu[modelName] ?? 0) + modelCost;
+          if (metrics.aiCreditsStatus === "partial") partialModelCosts.add(modelName);
+        } else {
+          partialModelCosts.add(modelName);
         }
       } else {
         incompleteTokens.input = incompleteTokens.output = true;
@@ -304,6 +309,7 @@ export async function parseEventsFile(
     ...(totalCost !== undefined ? { totalCost } : {}),
     ...(totalCost !== undefined ? { costSource: "logs" as const } : {}),
     ...(hasModelCosts ? { modelCosts } : {}),
+    ...(hasModelCosts && partialModelCosts.size ? { partialModelCosts: [...partialModelCosts] } : {}),
   };
 
   return session;

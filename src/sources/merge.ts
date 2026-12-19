@@ -32,7 +32,8 @@ export function mergeSessions(
     const totalCost = logs.totalCost ?? otel.totalCost;
     const costSource = logs.totalCost !== undefined ? "logs" as const : otel.costSource;
     const partialCost = logs.totalCost !== undefined ? logs.partialCost : otel.partialCost;
-    const preferredModelCosts = logs.modelCosts ?? otel.modelCosts;
+    const modelCostSource = logs.modelCosts !== undefined ? logs : otel;
+    const preferredModelCosts = modelCostSource.modelCosts;
     const modelCosts = costsReconcile(totalCost, preferredModelCosts)
       ? preferredModelCosts
       : undefined;
@@ -44,6 +45,9 @@ export function mergeSessions(
       ...(costSource !== undefined ? { costSource } : {}),
       ...(partialCost !== undefined || otel.partialCost !== undefined ? { partialCost } : {}),
       ...(modelCosts !== undefined ? { modelCosts: { ...modelCosts } } : { modelCosts: undefined }),
+      ...(modelCostSource.partialModelCosts !== undefined || otel.partialModelCosts !== undefined
+        ? { partialModelCosts: modelCosts && modelCostSource.partialModelCosts }
+        : {}),
       ...(logs.apiDurationMs !== undefined
         ? {
             apiDurationMs: logs.apiDurationMs,

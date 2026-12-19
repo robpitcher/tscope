@@ -73,6 +73,7 @@ interface SessionAccumulator {
   modelCosts: Record<string, number>;
   incompleteTokens: { input: boolean; output: boolean };
   missingCost: boolean;
+  partialModelCosts: Set<string>;
   earliestStartTimeMs: number;
   peakContextWindowSample: { used: number; limit: number } | null;
 }
@@ -149,6 +150,7 @@ export class OtelDataSource implements DataSource {
             modelCosts: {},
             incompleteTokens: { input: false, output: false },
             missingCost: false,
+            partialModelCosts: new Set(),
             earliestStartTimeMs: Infinity,
             peakContextWindowSample: null,
           };
@@ -187,6 +189,7 @@ export class OtelDataSource implements DataSource {
           acc.modelCosts[model] = (acc.modelCosts[model] ?? 0) + nanoAiu / 1e9;
         } else {
           acc.missingCost = true;
+          acc.partialModelCosts.add(model);
         }
 
         // Context window utilization from span events (bonus signal).
@@ -259,6 +262,7 @@ export class OtelDataSource implements DataSource {
         ...(acc.incompleteTokens.input || acc.incompleteTokens.output ? { incompleteTokens: acc.incompleteTokens } : {}),
         ...(hasCost && acc.missingCost ? { partialCost: true } : {}),
         modelCosts: hasCost ? modelCosts : undefined,
+        ...(hasCost && acc.partialModelCosts.size ? { partialModelCosts: [...acc.partialModelCosts] } : {}),
         totalCost: hasCost ? totalCost : undefined,
         costSource: hasCost ? "otel" : undefined,
         extended: hasExtended ? extended : undefined,

@@ -117,6 +117,8 @@ export interface ParsedSession {
    * sessions derive them from per-span `github.copilot.nano_aiu`.
    */
   modelCosts?: Record<string, number>;
+  /** Models whose reported credit subtotals omit some contributing records. */
+  partialModelCosts?: string[];
   /** /chronicle tips insights captured in this session (chronological) */
   chronicleTips: ChronicleTip[];
   inProgress: false;
