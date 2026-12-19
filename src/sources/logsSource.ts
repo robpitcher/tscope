@@ -78,7 +78,8 @@ type ParsedResult =
 /** Parse session files concurrently using a worker pool, preserving input order. */
 async function parseSessionsConcurrently(
   refs: SessionRef[],
-  concurrency: number
+  concurrency: number,
+  strictReads = false
 ): Promise<ParsedResult[]> {
   if (refs.length === 0) return [];
 
@@ -95,6 +96,7 @@ async function parseSessionsConcurrently(
         const parsed = await parseEventsFile(ref.sessionId, ref.eventsPath);
         results[index] = { ok: true, ref, parsed };
       } catch (err) {
+        if (strictReads) throw err;
         process.stderr.write(
           `Warning: failed to parse session ${ref.sessionId}: ${String(err)}\n`
         );
@@ -155,12 +157,12 @@ export class LogsDataSource implements DataSource {
    * than calling loadSessions + loadInProgressSessions separately, since each
    * would read every qualifying file twice).
    */
-  async loadAll(predicate?: SessionDatePredicate): Promise<{
+  async loadAll(predicate?: SessionDatePredicate, strictReads = false): Promise<{
     completed: NormalizedSession[];
     inProgress: InProgressSession[];
   }> {
     const dir = this.sessionStateDir ?? getSessionStateDir();
-    const allRefs = discoverSessions(dir);
+    const allRefs = discoverSessions(dir, undefined, strictReads);
 
     const filteredRefs = predicate
       ? await filterRefsByDate(allRefs, predicate, FILTER_CONCURRENCY)
@@ -169,7 +171,7 @@ export class LogsDataSource implements DataSource {
     const completed: NormalizedSession[] = [];
     const inProgress: InProgressSession[] = [];
 
-    const parsed = await parseSessionsConcurrently(filteredRefs, PARSE_CONCURRENCY);
+    const parsed = await parseSessionsConcurrently(filteredRefs, PARSE_CONCURRENCY, strictReads);
     for (const result of parsed) {
       if (!result.ok) continue;
       if (result.parsed.inProgress) {

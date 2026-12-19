@@ -55,9 +55,10 @@ export async function loadRecentUsage() {
                 name: session.sessionName || `Session ${session.sessionId.slice(0, 8)}`,
                 repository: session.repository ?? null,
                 startedAt: session.startTime,
-                input: models.reduce((total, model) => total + model.inputTokens, 0),
-                output: models.reduce((total, model) => total + model.outputTokens, 0),
+                input: session.incompleteTokens?.input ? null : models.reduce((total, model) => total + model.inputTokens, 0),
+                output: session.incompleteTokens?.output ? null : models.reduce((total, model) => total + model.outputTokens, 0),
                 aiCredits: reported(session.totalCost),
+                ...(session.partialCost ? { partial: true } : {}),
             };
         }),
     };

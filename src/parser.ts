@@ -1,5 +1,5 @@
 import { ParsedSession, InProgressSession, Session, TokenCounts, ChronicleTip } from "./types";
-import { addTokenCounts } from "./tokens";
+import { addTokenCounts, isUsageCount } from "./tokens";
 import { readJsonlFile } from "./jsonlReader";
 
 interface RawUserMessage {
@@ -49,6 +49,7 @@ interface RawSessionShutdown {
     modelMetrics?: Record<string, RawModelMetrics>;
     totalApiDurationMs?: number;
     totalNanoAiu?: number;
+    aiCreditsStatus?: "complete" | "partial" | "unavailable";
   };
   timestamp?: string;
 }
@@ -242,11 +243,18 @@ export async function parseEventsFile(
   // reported the field (e.g., older CLI versions).
   let apiDurationMs: number | undefined = undefined;
   let totalNanoAiu: number | undefined = undefined;
+  const incompleteTokens = { input: false, output: false };
+  let missingCost = false;
 
   for (const shutdown of shutdownEvents) {
-    const rawMetrics = shutdown.data?.modelMetrics ?? {};
-    for (const [modelName, metrics] of Object.entries(rawMetrics)) {
+    const rawMetrics = shutdown.data?.modelMetrics;
+    if (!rawMetrics || typeof rawMetrics !== "object") {
+      incompleteTokens.input = incompleteTokens.output = true;
+    }
+    for (const [modelName, metrics] of Object.entries(rawMetrics ?? {})) {
       if (typeof modelName === "string" && metrics && typeof metrics === "object") {
+        incompleteTokens.input ||= !isUsageCount(metrics.usage?.inputTokens);
+        incompleteTokens.output ||= !isUsageCount(metrics.usage?.outputTokens);
         const counts = extractTokenCounts(metrics.usage);
         models[modelName] = models[modelName]
           ? addTokenCounts(models[modelName], counts)
@@ -255,6 +263,8 @@ export async function parseEventsFile(
         if (typeof modelCost === "number" && isFinite(modelCost) && modelCost >= 0) {
           modelNanoAiu[modelName] = (modelNanoAiu[modelName] ?? 0) + modelCost;
         }
+      } else {
+        incompleteTokens.input = incompleteTokens.output = true;
       }
     }
     const runDuration = shutdown.data?.totalApiDurationMs;
@@ -262,8 +272,12 @@ export async function parseEventsFile(
       apiDurationMs = (apiDurationMs ?? 0) + runDuration;
     }
     const runNanoAiu = shutdown.data?.totalNanoAiu;
-    if (typeof runNanoAiu === "number" && isFinite(runNanoAiu) && runNanoAiu >= 0) {
+    const status = shutdown.data?.aiCreditsStatus;
+    if (status !== "unavailable" && isUsageCount(runNanoAiu)) {
       totalNanoAiu = (totalNanoAiu ?? 0) + runNanoAiu;
+      missingCost ||= status === "partial";
+    } else {
+      missingCost = true;
     }
   }
 
@@ -283,6 +297,8 @@ export async function parseEventsFile(
     models,
     chronicleTips,
     inProgress: false,
+    ...(incompleteTokens.input || incompleteTokens.output ? { incompleteTokens } : {}),
+    ...(totalCost !== undefined && missingCost ? { partialCost: true } : {}),
     ...(apiDurationMs !== undefined ? { apiDurationMs } : {}),
     ...(apiDurationMs !== undefined ? { apiDurationSource: "logs" as const } : {}),
     ...(totalCost !== undefined ? { totalCost } : {}),

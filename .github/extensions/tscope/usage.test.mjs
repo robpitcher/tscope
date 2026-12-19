@@ -47,10 +47,18 @@ test("recent usage reads the latest 20 sessions without sending local paths", as
         const events = [
             { type: "session.start", timestamp, data: { sessionId: id, startTime: timestamp } },
             { type: "session.shutdown", timestamp, data: {
-                modelMetrics: { first: { usage: { inputTokens: index, outputTokens: 100 } } },
+                modelMetrics: { first: { usage: index === 19
+                    ? { inputTokens: index }
+                    : { inputTokens: index, outputTokens: index === 18 ? 0 : 100 } } },
                 ...(index === 20 ? { totalNanoAiu: 0 } : {}),
+                ...(index === 18 ? { totalNanoAiu: 500_000_000 } : {}),
             } },
         ];
+        if (index === 18) {
+            events.push({ type: "session.shutdown", timestamp, data: {
+                modelMetrics: {}, totalNanoAiu: 0, aiCreditsStatus: "unavailable",
+            } });
+        }
         await mkdir(dir, { recursive: true });
         await writeFile(join(dir, "events.jsonl"), events.map((event) => JSON.stringify(event)).join("\n") + "\n");
         await writeFile(join(dir, "workspace.yaml"), `name: Example ${index}\nrepository: example/repo\n`);
@@ -63,5 +71,47 @@ test("recent usage reads the latest 20 sessions without sending local paths", as
         input: 20, output: 100, aiCredits: 0,
     });
     assert.equal(sessions[1].aiCredits, null);
+    assert.equal(sessions[1].output, null);
+    assert.equal(sessions[2].output, 0);
+    assert.equal(sessions[2].aiCredits, 0.5);
+    assert.equal(sessions[2].partial, true);
     assert.equal(sessions[19].name, "Example 1");
+
+    const otel = join(home, ".copilot", "tscope");
+    await mkdir(otel);
+    const span = (id, usage, cost) => ({
+        type: "span", name: "chat first", startTime: [1767312000, 0],
+        attributes: { "gen_ai.conversation.id": id, "gen_ai.usage.input_tokens": 50,
+            ...usage, "github.copilot.nano_aiu": cost },
+    });
+    await writeFile(join(otel, "otel.jsonl"), [
+        span("zero-otel", { "gen_ai.usage.output_tokens": 0 }, 0),
+        span("partial-otel", { "gen_ai.usage.output_tokens": 2 }, 250_000_000),
+        span("partial-otel", {}, undefined),
+        span("fixture-20", {}, 250_000_000),
+        span("fixture-20", {}, undefined),
+    ].map((record) => JSON.stringify(record)).join("\n") + "\n");
+    const merged = (await loadRecentUsage()).sessions;
+    const zero = merged.find(({ name }) => name === "Session zero-ote");
+    assert.equal(zero.aiCredits, 0);
+    assert.equal(zero.output, 0);
+    const partial = merged.find(({ name }) => name === "Session partial-");
+    assert.equal(partial.aiCredits, 0.25);
+    assert.equal(partial.partial, true);
+    assert.equal(partial.output, null);
+    const complete = merged.find(({ name }) => name === "Example 20");
+    assert.equal(complete.aiCredits, 0);
+    assert.equal(complete.partial, undefined);
+    assert.equal(complete.output, null);
+
+    const state = join(home, ".copilot", "session-state");
+    const eventsPath = join(state, "fixture-20", "events.jsonl");
+    await rm(eventsPath);
+    await mkdir(eventsPath);
+    await assert.rejects(loadRecentUsage, { code: "EISDIR" });
+    await rm(state, { recursive: true });
+    await rm(join(otel, "otel.jsonl"));
+    assert.deepEqual(await loadRecentUsage(), { sessions: [] });
+    await writeFile(state, "");
+    await assert.rejects(loadRecentUsage, { code: "ENOTDIR" });
 });

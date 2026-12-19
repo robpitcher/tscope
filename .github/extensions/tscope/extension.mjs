@@ -47,7 +47,7 @@ async function startServer(session) {
                             ? error.message
                             : current
                                 ? "Copilot could not read running usage. Try Refresh."
-                                : "tscope could not read recent usage. Try running npm run build and then Refresh.";
+                                : "tscope could not read recent usage. Check access to the session and telemetry files on this host, then try Refresh.";
                         return send(response, 503, "application/json", JSON.stringify({ error: message }));
                     }
                 }

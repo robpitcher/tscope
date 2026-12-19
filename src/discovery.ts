@@ -28,11 +28,12 @@ export type SessionPredicate = (ref: SessionRef) => boolean;
  */
 export function discoverSessions(
   sessionStateDir?: string,
-  predicates?: SessionPredicate[]
+  predicates?: SessionPredicate[],
+  strictReads = false
 ): SessionRef[] {
   const dir = sessionStateDir ?? getSessionStateDir();
 
-  if (!fs.existsSync(dir)) {
+  if (!strictReads && !fs.existsSync(dir)) {
     return [];
   }
 
@@ -40,6 +41,10 @@ export function discoverSessions(
   try {
     entries = fs.readdirSync(dir, { withFileTypes: true });
   } catch (err) {
+    if (strictReads) {
+      if ((err as NodeJS.ErrnoException).code === "ENOENT") return [];
+      throw err;
+    }
     process.stderr.write(
       `Warning: could not read session-state directory: ${dir}: ${String(err)}\n`
     );
@@ -52,7 +57,9 @@ export function discoverSessions(
     if (!entry.isDirectory()) continue;
 
     const eventsPath = path.join(dir, entry.name, "events.jsonl");
-    if (!fs.existsSync(eventsPath)) continue;
+    if (strictReads
+      ? fs.statSync(eventsPath, { throwIfNoEntry: false }) === undefined
+      : !fs.existsSync(eventsPath)) continue;
 
     const ref: SessionRef = {
       sessionId: entry.name,

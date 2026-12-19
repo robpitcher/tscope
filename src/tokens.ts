@@ -37,6 +37,10 @@ export interface TokenPartition {
   anomalous: boolean;
 }
 
+export function isUsageCount(value: unknown): value is number {
+  return typeof value === "number" && Number.isFinite(value) && value >= 0;
+}
+
 /** The single correct grand total for a model: input already includes cache. */
 export function totalTokens(t: TokenCounts): number {
   return t.inputTokens + t.outputTokens;

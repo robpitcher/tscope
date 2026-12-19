@@ -11,26 +11,26 @@ import { isOtelAvailable, OtelDataSource } from "./otelSource";
 export async function loadAutoSessions(
   sessionStateDir: string,
   predicate?: SessionDatePredicate,
-  options: { rotateOtel?: boolean; onLogsFallback?: () => void } = {},
+  options: { rotateOtel?: boolean; onLogsFallback?: () => void; strictReads?: boolean } = {},
 ) {
   const logs = new LogsDataSource(sessionStateDir);
-  if (!isOtelAvailable()) {
+  if (!isOtelAvailable(undefined, options.strictReads)) {
     options.onLogsFallback?.();
-    return { ...await logs.loadAll(predicate), otelAvailable: false };
+    return { ...await logs.loadAll(predicate, options.strictReads), otelAvailable: false };
   }
 
   if (options.rotateOtel) maybeAutoRotate();
-  const otel = new OtelDataSource();
+  const otel = new OtelDataSource(undefined, options.strictReads);
   const [otelSessions, { completed, inProgress }] = await Promise.all([
     otel.loadSessions(predicate),
-    logs.loadAll(predicate),
+    logs.loadAll(predicate, options.strictReads),
   ]);
   return { completed: mergeSessions(otelSessions, completed), inProgress, otelAvailable: true };
 }
 
 export async function loadRecentSessions(limit: number) {
   const sessionStateDir = getSessionStateDir();
-  const { completed } = await loadAutoSessions(sessionStateDir);
+  const { completed } = await loadAutoSessions(sessionStateDir, undefined, { strictReads: true });
   const recent = selectMostRecentSessions(completed.filter((session) => hasTokenData(session.models)), limit);
   return enrichSessionsWithWorkspace(recent, sessionStateDir);
 }

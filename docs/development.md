@@ -61,7 +61,8 @@ a reported subtotal, not the complete charge.
 checkout on that host, run `npm ci` and `npm run build` first. The canvas uses
 the same report sources as `tscope --json`, with automatic OTel rotation turned
 off. It does not enable telemetry, modify source data, or report account-wide
-billing.
+billing. Missing token totals are shown as unavailable, not zero. If the
+history sources cannot be read, the canvas shows an error instead of an empty list.
 
 After building, run `node --test .github/extensions/tscope/usage.test.mjs` to
 test the canvas's usage adapters.
