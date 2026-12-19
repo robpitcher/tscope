@@ -36,6 +36,7 @@ jobs:
     if: >-
       github.event.workflow_run.event == 'pull_request' &&
       github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.actor.login == 'dependabot[bot]' &&
       github.event.workflow_run.head_repository.full_name == github.repository &&
       startsWith(github.event.workflow_run.head_branch, 'dependabot/')
     runs-on: ubuntu-latest
@@ -130,8 +131,8 @@ jobs:
               || [ "$(jq '.files | length' <<<"$compare")" -ge 300 ]; then
               needs_review "main has diverged from the classified base; comment \`@dependabot rebase\` to reclassify"
             else
-              moved=$(jq -r '.files[].filename' <<<"$compare" \
-                | grep -E '^(src/|tsconfig[^/]*\.json$|package\.json$|package-lock\.json$)' || true)
+              moved=$(jq -r '.files[] | .filename, (.previous_filename // empty)' <<<"$compare" \
+                | grep -E '^(src/|tsconfig[^/]*\.json$|package\.json$|package-lock\.json$|\.github/scripts/classify-release-impact\.mjs$|\.github/workflows/ci\.yml$)' || true)
               if [ -n "$moved" ]; then
                 needs_review "main changed build inputs since classification; comment \`@dependabot rebase\` to reclassify"
               fi
@@ -183,8 +184,13 @@ jobs:
           file=".changeset/dependabot-pr-$NUMBER.md"
           git fetch origin main
 
+          merged_cs=$(gh api --paginate -X GET "repos/$GH_REPO/pulls" \
+            -f state=closed -f base=main -f head="${GH_REPO%%/*}:$branch" \
+            --jq '.[] | select(.merged_at != null) | .number')
           if git cat-file -e "origin/main:$file" 2>/dev/null; then
             echo "$file is already on main."
+          elif [ -n "$merged_cs" ]; then
+            echo "Changeset PR #$merged_cs was already merged."
           else
             title=$(sed -E 's/^chore\(deps[^)]*\): //' "$RUNNER_TEMP/pr-title")
             git switch -C "$branch" origin/main

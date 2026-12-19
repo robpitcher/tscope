@@ -13,7 +13,7 @@ sha=$2
 for attempt in $(seq 1 10); do
   state=$(gh pr view "$number" --json state,headRefOid --jq '.state + " " + .headRefOid')
   case "$state" in
-    "MERGED "*) echo "PR #$number is already merged."; exit 0 ;;
+    "MERGED $sha") echo "PR #$number is already merged at $sha."; exit 0 ;;
     "OPEN $sha") ;;
     *) echo "PR #$number is no longer open at $sha (now: $state)." >&2; exit 1 ;;
   esac
