@@ -1,3 +1,6 @@
 /.github/       @robpitcher
 /.copilot/      @robpitcher
 /src/__tests__/ @robpitcher
+/.gitignore     @robpitcher
+/.gitattributes @robpitcher
+/AGENTS.md      @robpitcher
