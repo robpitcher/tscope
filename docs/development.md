@@ -98,14 +98,9 @@ commit the result with your change. The bundle contains plain JavaScript, HTML,
 and JSON only, with no dependencies or native binaries.
 
 The **Canvas bundle** workflow (`.github/workflows/canvas-bundle.yml`) rebuilds
-and tests the bundle on every pull request that touches its inputs. On
-pull requests from branches in this repository, it commits a stale bundle to
-the PR branch automatically. Commits pushed with the default `GITHUB_TOKEN`
-don't trigger CI or CodeQL, so push another commit afterward, or add a
-`CANVAS_BUNDLE_TOKEN` repository secret (a fine-grained token or GitHub App token
-with **Contents: write**) so the bot commit triggers them. Fork pull requests and
-pushes to `main` fail if the bundle is stale instead. Copies installed from the
-published URL don't update automatically.
+and tests the bundle on pull requests and pushes to `main` that touch its inputs.
+It fails if the committed bundle doesn't match a fresh build; it never commits.
+Copies installed from the published URL don't update automatically.
 
 Run `npm run test:canvas-bundle` to build and test the bundle from a temporary
 directory outside the checkout. When testing a user-installed copy in the app,

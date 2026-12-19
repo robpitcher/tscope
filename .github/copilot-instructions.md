@@ -43,4 +43,4 @@ When making a change in this repo:
 
 ## Published canvas bundle
 
-`canvas/tscope/` is the generated standalone Copilot app canvas that users install from `https://github.com/robpitcher/tscope/tree/main/canvas/tscope`. Never edit it by hand. Whenever you change `.github/extensions/tscope/`, `src/`, or `scripts/build-canvas.mjs`, run `npm run build:canvas` and commit any changes under `canvas/tscope/` in the same PR. The **Canvas bundle** workflow commits a stale bundle to the PR branch as a fallback, but a bot commit can leave the PR waiting for CodeQL until someone pushes again.
+`canvas/tscope/` is the generated standalone Copilot app canvas that users install from `https://github.com/robpitcher/tscope/tree/main/canvas/tscope`. Never edit it by hand. Whenever you change `.github/extensions/tscope/`, `src/`, or `scripts/build-canvas.mjs`, run `npm run build:canvas` and commit any changes under `canvas/tscope/` in the same PR. The **Canvas bundle** workflow only checks the bundle and fails the PR if it is stale; it does not commit fixes.
