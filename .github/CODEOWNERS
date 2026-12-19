@@ -1,5 +1,8 @@
 # Review requests for repository configuration, agent setup, and tests.
-/.github/      @robpitcher
-/.copilot/     @robpitcher
-/.gitignore    @robpitcher
-**/__tests__/  @robpitcher
+/.github/       @robpitcher
+/.copilot/      @robpitcher
+/src/__tests__/ @robpitcher
+**/__tests__/   @robpitcher
+/.gitignore     @robpitcher
+/.gitattributes @robpitcher
+/AGENTS.md      @robpitcher
