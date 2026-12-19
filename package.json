@@ -19,9 +19,11 @@
   },
   "scripts": {
     "build": "tsc",
+    "build:canvas": "npm run build && node scripts/build-canvas.mjs",
     "start": "node dist/index.js",
     "dev": "ts-node src/index.ts",
     "test": "npx jest",
+    "test:canvas-bundle": "npm run build:canvas && node scripts/test-canvas-bundle.mjs",
     "lint": "eslint src --ext .ts",
     "changeset": "changeset",
     "changeset:version": "changeset version",

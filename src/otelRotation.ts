@@ -158,11 +158,14 @@ export function resolveRotationConfig(
  * during the brief mid-rotation window where current and .1 can be absent while
  * .2+ still exist.
  */
-export function listOtelFiles(otelPath: string, fsImpl = fs): string[] {
+export function listOtelFiles(otelPath: string, fsImpl = fs, strictReads = false): string[] {
   const result: string[] = [];
+  const exists = (file: string) => strictReads
+    ? fsImpl.statSync(file, { throwIfNoEntry: false }) !== undefined
+    : fsImpl.existsSync(file);
 
   // Current file
-  if (fsImpl.existsSync(otelPath)) {
+  if (exists(otelPath)) {
     result.push(otelPath);
   }
 
@@ -173,7 +176,7 @@ export function listOtelFiles(otelPath: string, fsImpl = fs): string[] {
   // "no OTel data" mid-rotation.
   for (let archiveNum = 1; archiveNum <= MAX_OTEL_ARCHIVES; archiveNum++) {
     const archivePath = `${otelPath}.${archiveNum}`;
-    if (fsImpl.existsSync(archivePath)) {
+    if (exists(archivePath)) {
       result.push(archivePath);
     }
   }

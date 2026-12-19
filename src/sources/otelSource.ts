@@ -24,7 +24,7 @@ import {
 } from "../types";
 import { getOtelExportPath } from "../otel";
 import { listOtelFiles } from "../otelRotation";
-import { addTokenCounts, hasTokenData } from "../tokens";
+import { addTokenCounts, hasTokenData, isUsageCount } from "../tokens";
 import { utcToLocalDateString } from "../filter";
 import { readJsonlFile } from "../jsonlReader";
 
@@ -71,6 +71,10 @@ interface SessionAccumulator {
   sessionId: string;
   models: Record<string, TokenCounts>;
   modelCosts: Record<string, number>;
+  incompleteTokens: { input: boolean; output: boolean };
+  incompleteModelTokens: NonNullable<NormalizedSession["incompleteModelTokens"]>;
+  missingCost: boolean;
+  partialModelCosts: Set<string>;
   earliestStartTimeMs: number;
   peakContextWindowSample: { used: number; limit: number } | null;
 }
@@ -94,7 +98,7 @@ function numAttr(attrs: OtelSpanAttributes, key: string): number {
 export class OtelDataSource implements DataSource {
   private otelPath: string;
 
-  constructor(otelPath?: string) {
+  constructor(otelPath?: string, private readonly strictReads = false) {
     this.otelPath = otelPath ?? getOtelExportPath();
   }
 
@@ -103,7 +107,7 @@ export class OtelDataSource implements DataSource {
     // Archives are older, so read them first, then current (newest data wins).
     // Reading is archive-aware: if the current file was just rotated away but
     // archives remain, we still surface their data.
-    const filesToRead = listOtelFiles(this.otelPath).reverse(); // Oldest first
+    const filesToRead = listOtelFiles(this.otelPath, fs, this.strictReads).reverse(); // Oldest first
     if (filesToRead.length === 0) {
       return [];
     }
@@ -145,6 +149,10 @@ export class OtelDataSource implements DataSource {
             sessionId: conversationId,
             models: {},
             modelCosts: {},
+            incompleteTokens: { input: false, output: false },
+            incompleteModelTokens: {},
+            missingCost: false,
+            partialModelCosts: new Set(),
             earliestStartTimeMs: Infinity,
             peakContextWindowSample: null,
           };
@@ -164,6 +172,11 @@ export class OtelDataSource implements DataSource {
           "unknown";
 
         // Accumulate token counts (same semantics as events.jsonl: input includes cache subsets)
+        const modelIncomplete = acc.incompleteModelTokens[model] ??= { input: false, output: false };
+        modelIncomplete.input ||= !isUsageCount(attrs["gen_ai.usage.input_tokens"]);
+        modelIncomplete.output ||= !isUsageCount(attrs["gen_ai.usage.output_tokens"]);
+        acc.incompleteTokens.input ||= modelIncomplete.input;
+        acc.incompleteTokens.output ||= modelIncomplete.output;
         const counts: TokenCounts = {
           inputTokens: numAttr(attrs, "gen_ai.usage.input_tokens"),
           outputTokens: numAttr(attrs, "gen_ai.usage.output_tokens"),
@@ -177,8 +190,11 @@ export class OtelDataSource implements DataSource {
 
         // Accumulate server-side cost in credits (nano_aiu ÷ 1e9)
         const nanoAiu = attrs["github.copilot.nano_aiu"];
-        if (typeof nanoAiu === "number" && Number.isFinite(nanoAiu) && nanoAiu > 0) {
+        if (isUsageCount(nanoAiu)) {
           acc.modelCosts[model] = (acc.modelCosts[model] ?? 0) + nanoAiu / 1e9;
+        } else {
+          acc.missingCost = true;
+          acc.partialModelCosts.add(model);
         }
 
         // Context window utilization from span events (bonus signal).
@@ -248,7 +264,13 @@ export class OtelDataSource implements DataSource {
         chronicleTips: [],
         inProgress: false,
         source: "otel",
+        ...(acc.incompleteTokens.input || acc.incompleteTokens.output ? { incompleteTokens: acc.incompleteTokens } : {}),
+        ...(Object.values(acc.incompleteModelTokens).some(({ input, output }) => input || output)
+          ? { incompleteModelTokens: acc.incompleteModelTokens }
+          : {}),
+        ...(hasCost && acc.missingCost ? { partialCost: true } : {}),
         modelCosts: hasCost ? modelCosts : undefined,
+        ...(hasCost && acc.partialModelCosts.size ? { partialModelCosts: [...acc.partialModelCosts] } : {}),
         totalCost: hasCost ? totalCost : undefined,
         costSource: hasCost ? "otel" : undefined,
         extended: hasExtended ? extended : undefined,
@@ -270,12 +292,13 @@ export class OtelDataSource implements DataSource {
  * This ensures that after rotation, we still detect OTel data is available
  * (newly created current file is empty, but .1 has data).
  */
-export function isOtelAvailable(otelPath?: string): boolean {
+export function isOtelAvailable(otelPath?: string, strictReads = false): boolean {
   const filePath = otelPath ?? getOtelExportPath();
   let files: string[];
   try {
-    files = listOtelFiles(filePath);
-  } catch {
+    files = listOtelFiles(filePath, fs, strictReads);
+  } catch (error) {
+    if (strictReads) throw error;
     return false;
   }
   for (const file of files) {
@@ -283,7 +306,8 @@ export function isOtelAvailable(otelPath?: string): boolean {
       if (fs.statSync(file).size > 0) {
         return true;
       }
-    } catch {
+    } catch (error) {
+      if (strictReads) throw error;
       // A single file may be mid-rotation or hit a transient fs error;
       // skip it and keep checking the remaining files.
       continue;

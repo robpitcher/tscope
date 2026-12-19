@@ -15,9 +15,10 @@ import { runOtel } from "./otel";
 import { getOtelExportPath } from "./otel";
 import { maybeAutoRotate } from "./otelRotation";
 import { NormalizedSession, InProgressSession, Report } from "./types";
+import { loadAutoSessions } from "./sources/autoSource";
 import { LogsDataSource } from "./sources/logsSource";
 import { OtelDataSource, isOtelAvailable } from "./sources/otelSource";
-import { mergeSessions, computeSourceCoverage, computeReportSource } from "./sources/merge";
+import { computeSourceCoverage, computeReportSource } from "./sources/merge";
 import { getSessionStateDir } from "./discovery";
 import { enrichSessionsWithWorkspace } from "./workspace";
 import { parseArgs, validateArgs, buildDatePredicate, buildFilterDescription } from "./args";
@@ -170,37 +171,24 @@ async function main(): Promise<void> {
     completedSessions = completed;
     inProgressSessions = inProgress;
   } else {
-    // auto: merge OTel + logs; OTel wins on overlap
-    if (isOtelAvailable()) {
-      otelActiveInAutoMode = true;
-      // Opportunistically rotate before reading.
-      maybeAutoRotate();
-      const otelSource = new OtelDataSource();
-      const sessionStateDir = getSessionStateDir();
-      const logsSource = new LogsDataSource(sessionStateDir);
-      const [otelSessions, { completed: logsSessions, inProgress }] = await Promise.all([
-        otelSource.loadSessions(predicate),
-        logsSource.loadAll(predicate),
-      ]);
-
-      completedSessions = mergeSessions(otelSessions, logsSessions);
-      inProgressSessions = inProgress;
-    } else {
-      process.stderr.write(
-        `No OpenTelemetry data found — falling back to log-file parsing.\n` +
-        `Run 'tscope otel enable' to use OTel.\n`
-      );
-      const sessionStateDir = getSessionStateDir();
-      if (!fs.existsSync(sessionStateDir)) {
+    const sessionStateDir = getSessionStateDir();
+    const { completed, inProgress, otelAvailable } = await loadAutoSessions(sessionStateDir, predicate, {
+      rotateOtel: true,
+      onLogsFallback: () => {
         process.stderr.write(
-          `Warning: Copilot session-state directory not found: ${sessionStateDir}\n`
+          `No OpenTelemetry data found — falling back to log-file parsing.\n` +
+          `Run 'tscope otel enable' to use OTel.\n`
         );
-      }
-      const logsSource = new LogsDataSource(sessionStateDir);
-      const { completed, inProgress } = await logsSource.loadAll(predicate);
-      completedSessions = completed;
-      inProgressSessions = inProgress;
-    }
+        if (!fs.existsSync(sessionStateDir)) {
+          process.stderr.write(
+            `Warning: Copilot session-state directory not found: ${sessionStateDir}\n`
+          );
+        }
+      },
+    });
+    completedSessions = completed;
+    inProgressSessions = inProgress;
+    otelActiveInAutoMode = otelAvailable;
   }
 
   // --- Empty-result OTel hint ---

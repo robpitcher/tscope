@@ -43,6 +43,7 @@ The `--html` dashboard follows your system's light/dark theme:
 - 💰 **Per-session cost** — uses complete shutdown totals and per-model credits when available, while retaining OTel token and trace detail
 - 📅 **Recent-by-default** — shows the 20 most recent sessions by default
 - 📈 **HTML dashboard** — friendly session names, click-to-copy resume commands, token charts, sort controls, CSV export, and system light/dark theme
+- **Copilot app canvas** — see running usage for the current session and switch to recent sessions from a [tscope checkout](docs/development.md#copilot-app-canvas)
 - 💡 **Chronicle Insights** — if a session ran `/chronicle tips` or `/chronicle cost-tips`, the recommendations are surfaced in the HTML dashboard
 - 📤 **JSON output** — machine-readable schema (`tscope/report/v9`) for scripting, including per-session GitHub repo metadata when available
 

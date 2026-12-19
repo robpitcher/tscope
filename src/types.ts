@@ -85,6 +85,12 @@ export interface ParsedSession {
   startTime: string;
   /** Map from model name to token counts */
   models: Record<string, TokenCounts>;
+  /** Token totals cannot be reconstructed when any contributing record omits a count. */
+  incompleteTokens?: { input: boolean; output: boolean };
+  /** Per-model token totals that cannot be reconstructed from their contributing records. */
+  incompleteModelTokens?: Record<string, { input: boolean; output: boolean }>;
+  /** Some contributing records did not report credits; totalCost is a subtotal. */
+  partialCost?: boolean;
   /**
    * Cumulative model API call time across all runs of this session
    * (sum of `session.shutdown.data.totalApiDurationMs` over every shutdown
@@ -113,6 +119,8 @@ export interface ParsedSession {
    * sessions derive them from per-span `github.copilot.nano_aiu`.
    */
   modelCosts?: Record<string, number>;
+  /** Models whose reported credit subtotals omit some contributing records. */
+  partialModelCosts?: string[];
   /** /chronicle tips insights captured in this session (chronological) */
   chronicleTips: ChronicleTip[];
   inProgress: false;
