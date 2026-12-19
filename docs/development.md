@@ -58,8 +58,9 @@ Select **Refresh** to update the displayed numbers. A partial credit amount is
 a reported subtotal, not the complete charge. The canvas uses the HTML report's
 summary cards and charts for model usage and recent token totals.
 
-**Recent sessions** reads up to 20 sessions from the session host. From the
-checkout on that host, run `npm ci` and `npm run build` first. The canvas uses
+**Recent sessions** reads up to 20 sessions from the session host. For the
+project canvas, run `npm ci` and `npm run build` in the checkout on that host first.
+The standalone bundle already includes the build. The canvas uses
 the same report sources as `tscope --json`, with automatic OTel rotation turned
 off. It does not enable telemetry, modify source data, or report account-wide
 billing. Missing token totals are shown as unavailable, not zero. If the
@@ -78,6 +79,21 @@ segment of a model's token bar to see the token type and exact count.
 
 After building, run `node --test .github/extensions/tscope/usage.test.mjs` to
 test the canvas's usage adapters, sorting, and filters.
+
+### Build a standalone canvas
+
+With Node.js 22.11 or newer, run `npm ci` and `npm run build:canvas` to
+regenerate `.local/canvas/tscope/`.
+To distribute it, publish the **entire** generated `tscope` folder to GitHub,
+keeping `extension.json` at the folder root. Share that folder's GitHub tree URL
+(`https://github.com/OWNER/REPO/tree/REF/PATH/tscope`) for users to paste into
+**Customize → Add from URL** in the Copilot app. Users don't need to clone this
+repository or install or build tscope. The canvas still reads usage on the session
+host. Automatic updates are not configured.
+
+Run `npm run test:canvas-bundle` to build and test the bundle from a temporary
+directory outside the checkout. When testing a user-installed copy in the app,
+use a session outside this checkout so the project extension doesn't shadow it.
 
 ## Test
 

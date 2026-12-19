@@ -1,6 +1,5 @@
 import { access } from "node:fs/promises";
-
-const recentSource = new URL("../../../dist/sources/autoSource.js", import.meta.url);
+import { missingSourceMessage, recentSource } from "./recent-source.mjs";
 
 export class UsageError extends Error {}
 
@@ -44,7 +43,7 @@ export async function loadRecentUsage() {
         await access(recentSource);
     } catch (error) {
         if (error.code !== "ENOENT") throw error;
-        throw new UsageError("The tscope build is missing from this checkout. Run npm ci and npm run build on the session host, then Refresh.");
+        throw new UsageError(missingSourceMessage);
     }
     const { loadRecentSessions } = await import(recentSource.href);
     const sessions = await loadRecentSessions(20);
