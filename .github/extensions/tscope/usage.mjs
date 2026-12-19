@@ -1,0 +1,64 @@
+import { access } from "node:fs/promises";
+
+const recentSource = new URL("../../../dist/sources/autoSource.js", import.meta.url);
+
+export class UsageError extends Error {}
+
+function reported(value) {
+    return Number.isFinite(value) && value >= 0 ? value : null;
+}
+
+function credits(nano, status) {
+    const count = status === "unavailable" ? null : reported(nano);
+    return count === null ? null : count / 1e9;
+}
+
+function sum(models, key) {
+    return models.some((model) => model[key] === null)
+        ? null
+        : models.reduce((total, model) => total + model[key], 0);
+}
+
+export function currentUsage(metrics) {
+    if (!metrics?.modelMetrics || typeof metrics.modelMetrics !== "object") {
+        throw new UsageError("Copilot did not provide running usage metrics.");
+    }
+    const models = Object.entries(metrics.modelMetrics).map(([name, metric]) => ({
+        name,
+        input: reported(metric?.usage?.inputTokens),
+        output: reported(metric?.usage?.outputTokens),
+        aiCredits: credits(metric?.totalNanoAiu, metric?.aiCreditsStatus),
+        partial: metric?.aiCreditsStatus === "partial",
+    }));
+    return {
+        input: sum(models, "input"),
+        output: sum(models, "output"),
+        aiCredits: credits(metrics.totalNanoAiu, metrics.aiCreditsStatus),
+        partial: metrics.aiCreditsStatus === "partial",
+        models,
+    };
+}
+
+export async function loadRecentUsage() {
+    try {
+        await access(recentSource);
+    } catch (error) {
+        if (error.code !== "ENOENT") throw error;
+        throw new UsageError("The tscope build is missing from this checkout. Run npm ci and npm run build on the session host, then Refresh.");
+    }
+    const { loadRecentSessions } = await import(recentSource.href);
+    const sessions = await loadRecentSessions(20);
+    return {
+        sessions: sessions.map((session) => {
+            const models = Object.values(session.models);
+            return {
+                name: session.sessionName || `Session ${session.sessionId.slice(0, 8)}`,
+                repository: session.repository ?? null,
+                startedAt: session.startTime,
+                input: models.reduce((total, model) => total + model.inputTokens, 0),
+                output: models.reduce((total, model) => total + model.outputTokens, 0),
+                aiCredits: reported(session.totalCost),
+            };
+        }),
+    };
+}

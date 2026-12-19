@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>tscope usage</title>
+  <style>
+    :root {
+      color-scheme: light dark;
+      --surface: var(--background-color-default, light-dark(#fff, #0d1117));
+      --border: var(--border-color-default, light-dark(#d0d7de, #30363d));
+      --muted: var(--text-color-muted, light-dark(#57606a, #9198a1));
+      --focus: var(--color-focus-outline, light-dark(#0969da, #58a6ff));
+      --status-bar-color: var(--surface);
+    }
+
+    body {
+      margin: 0 auto;
+      max-width: 72ch;
+      padding: clamp(12px, 4vw, 24px);
+      background: var(--surface);
+      color: var(--text-color-default, light-dark(#1f2328, #e6edf3));
+      font: var(--text-body-medium, 14px) / var(--leading-body-medium, 20px) var(--font-sans, system-ui, sans-serif);
+    }
+
+    header, .views {
+      display: flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+
+    header { justify-content: space-between; }
+    h1 { font-size: var(--text-title-large, 24px); line-height: 1.25; margin: 0; }
+    h2 { font-size: var(--text-body-medium, 14px); margin: 20px 0 8px; }
+    .views { margin-top: 16px; }
+
+    button {
+      background: transparent;
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      color: inherit;
+      font: inherit;
+      padding: 6px 10px;
+    }
+
+    button:hover:not(:disabled) { background: color-mix(in srgb, currentColor 7%, transparent); }
+    button[aria-pressed="true"] { border-color: var(--focus); font-weight: 600; }
+    button:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+    button:disabled { color: var(--muted); }
+    #status { color: var(--muted); min-height: 1.5em; }
+
+    dl { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(9ch, 100%), 1fr)); gap: 12px; margin: 0; }
+    dt, .meta { color: var(--muted); font-size: var(--text-body-small, 12px); }
+    dd { margin: 2px 0 0; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+    #totals dd { font-size: var(--text-title-medium, 18px); font-weight: 600; }
+
+    ul { padding: 0; margin: 0; list-style: none; }
+    li { border-top: 1px solid var(--border); padding: 10px 0; overflow-wrap: anywhere; }
+    li p { margin: 0 0 4px; }
+    li dl { margin-top: 6px; }
+  </style>
+  <script type="module" src="./canvas.mjs"></script>
+</head>
+<body>
+  <main>
+    <header>
+      <h1>Copilot usage</h1>
+      <button type="button" id="refresh">Refresh</button>
+    </header>
+    <div class="views" role="group" aria-label="Usage view">
+      <button type="button" id="current" aria-pressed="true">Current session</button>
+      <button type="button" id="recent" aria-pressed="false">Recent sessions</button>
+    </div>
+    <p role="status" id="status">Loading current usage...</p>
+    <div id="usage"></div>
+  </main>
+</body>
+</html>

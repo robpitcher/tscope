@@ -45,6 +45,27 @@ npm run build
 
 Compiles TypeScript to the `dist/` directory.
 
+## Copilot App Canvas
+
+Open a tscope checkout in a GitHub Copilot app session that supports project
+extensions and canvases. Ask Copilot to **open the tscope usage canvas** and
+approve the extension launch if prompted. If the project extension isn't listed
+after updating the checkout, start a new session.
+
+The canvas opens on **Current session**. It reads running token and AI-credit
+totals from Copilot without waiting for a shutdown record or requiring OTel.
+Select **Refresh** to update the displayed numbers. A partial credit amount is
+a reported subtotal, not the complete charge.
+
+**Recent sessions** reads up to 20 sessions from the session host. From the
+checkout on that host, run `npm ci` and `npm run build` first. The canvas uses
+the same report sources as `tscope --json`, with automatic OTel rotation turned
+off. It does not enable telemetry, modify source data, or report account-wide
+billing.
+
+After building, run `node --test .github/extensions/tscope/usage.test.mjs` to
+test the canvas's usage adapters.
+
 ## Test
 
 ```bash

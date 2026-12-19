@@ -1,0 +1,11 @@
+{
+  "version": 1,
+  "initialization": "module",
+  "canvases": [
+    {
+      "id": "tscope",
+      "displayName": "tscope usage",
+      "description": "View running Copilot token and AI credit usage for this session or browse recent sessions."
+    }
+  ]
+}
